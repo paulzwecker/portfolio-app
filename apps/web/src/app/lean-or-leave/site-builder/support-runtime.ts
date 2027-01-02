@@ -5,6 +5,7 @@ import { matchingHandoff } from "./places";
 import { recordRest } from "./material-balance";
 import { inspectionMinutes } from "./event-draws";
 import { fibreId } from "./changeovers";
+import { grossWebMetres } from "./web-scrap";
 import type { ResinRoute } from "./batch-routes";
 import type { Asset, Material, Person, Product, Recipe, Site } from "./model";
 import { ReworkSchedule } from "./support-rework";
@@ -18,6 +19,33 @@ type Call = () => void;
 // shared by all of them, including consumers from a different batch.
 type Incoming = { waiters?: Call[] };
 type FibreReservation = { ready: number; incoming: Incoming[] };
+type FibreStock = {
+  id: string;
+  left: number;
+  ready: number;
+  shipment?: Incoming;
+  job: CreelJob;
+};
+
+// A loading order may serve several tape runs. Only physical milestones
+// observed by the end of the run belong in its history.
+export type CreelJob = {
+  lotId: string;
+  tapeId: string;
+  materialId: string;
+  slots: string[];
+  station: number;
+  operator: number;
+  loads: number;
+  requested: number;
+  start?: number;
+  loaded?: number;
+  ready?: number;
+  departed?: number;
+  arrived?: number;
+  queueMinutes: number;
+  delayMinutes: number;
+};
 
 export type SupportEvent = {
   lotId: string;
@@ -32,6 +60,7 @@ export type SupportSummary = {
   ovenWait: number;
   creelLoads: number;
   creelWait: number;
+  creelJobs: CreelJob[];
   reworkPlanned: number;
   reworkCompleted: number;
   reworkShifts: number;
@@ -91,11 +120,9 @@ export class SupportRuntime {
   private labs: number[];
   private testers: number[];
   private creels: number[];
+  private creelCrew: number[];
   private vehicles: Handlers;
-  private fibre = new Map<
-    string,
-    { id: string; left: number } & FibreReservation
-  >();
+  private fibre = new Map<string, FibreStock>();
   private ordersTested = new Map<string, number>();
   private receipts = new Map<string, { left: number; ready: number }>();
   private rework?: ReworkSchedule;
@@ -111,7 +138,8 @@ export class SupportRuntime {
     this.handlers = new Handlers(s.oven.operators);
     this.labs = slots(s.intake.labSlots);
     this.testers = slots(s.intake.samplers);
-    this.creels = slots(Math.min(s.creel.slots, s.creel.operators));
+    this.creels = slots(s.creel.slots);
+    this.creelCrew = slots(s.creel.operators);
     this.vehicles = new Handlers(s.supply.vehicles);
     this.totals = {
       enabled: s.enabled,
@@ -120,6 +148,7 @@ export class SupportRuntime {
       ovenWait: 0,
       creelLoads: 0,
       creelWait: 0,
+      creelJobs: [],
       reworkPlanned: 0,
       reworkCompleted: 0,
       reworkShifts: 0,
@@ -150,19 +179,30 @@ export class SupportRuntime {
         workers,
       );
   }
-  private fibreRest(id: string, length: number) {
+  private fibreRest({ id, left, shipment, job }: FibreStock) {
     const rows = this.calendar?.result.remainders;
     const material = this.materials.get(id);
-    if (rows && material) recordRest(rows, material, length, "m");
+    if (!rows || !material || !left) return;
+    const record = () => recordRest(rows, material, left, "m");
+    // Unfinished preparations cannot create usable stock or offcuts.
+    if (shipment?.waiters) shipment.waiters.push(record);
+    else if (job.arrived !== undefined) record();
   }
   summary(): SupportSummary {
     // At the horizon the surviving creels become inventory once, even
     // when the report is requested repeatedly.
     if (this.calendar && this.calendar.now >= this.end) {
-      for (const { id, left } of this.fibre.values()) this.fibreRest(id, left);
+      for (const stock of this.fibre.values()) this.fibreRest(stock);
       this.fibre.clear();
     }
-    return { ...this.totals, events: this.totals.events.slice() };
+    return {
+      ...this.totals,
+      events: this.totals.events.slice(),
+      creelJobs: this.totals.creelJobs.map((job) => ({
+        ...job,
+        slots: job.slots.slice(),
+      })),
+    };
   }
   workersForShift(people: Person[], now: number) {
     return this.rework?.workers(people, now) ?? people;
@@ -172,11 +212,20 @@ export class SupportRuntime {
     if (this.totals.events.length < 80 && end > start)
       this.totals.events.push({ lotId, resource, start, end });
   }
-  private dispatch(at: number, id: string) {
+  private dispatch(at: number, id: string, job?: CreelJob) {
     const s = this.settings.supply;
     const end =
       this.vehicles.reserve(at, s.travel + s.returnMinutes) - s.returnMinutes;
-    this.event(id, "Supply", end - s.travel, end);
+    this.event(
+      id,
+      "Supply",
+      end - s.travel,
+      job ? Math.min(this.end, end) : end,
+    );
+    if (job) {
+      if (end - s.travel <= this.end) job.departed = end - s.travel;
+      if (end <= this.end) job.arrived = end;
+    }
     return end;
   }
   private receipt(m: Material, at: number, lotId: string, orderId: string) {
@@ -344,6 +393,7 @@ export class SupportRuntime {
     ready: number,
     lot: WeekLot,
     done: Call,
+    job?: CreelJob,
   ) {
     const cal = this.calendar!;
     const start = Math.max(cal.now, ready);
@@ -360,10 +410,18 @@ export class SupportRuntime {
         this.settings.supply.travel,
         (origin?.name ?? from) + " → " + destination.name,
         () => {
+          if (job) job.arrived = cal.now;
           this.event(lot.id, "Supply", start, cal.now);
           done();
         },
-        { from, to, units: 1, depart: () => {} },
+        {
+          from,
+          to,
+          units: 1,
+          depart: () => {
+            if (job) job.departed = cal.now;
+          },
+        },
       );
     });
   }
@@ -484,6 +542,7 @@ export class SupportRuntime {
     tape: Asset,
     product: Product,
     earliestStart?: number,
+    slot?: string,
   ) {
     const cal = this.calendar!;
     const requested = cal.now;
@@ -493,7 +552,10 @@ export class SupportRuntime {
       lot.id,
       tape.id,
       cal.options.dynamicLogistics ? { lot, tape, product } : undefined,
+      // Booked or stock-linked calls set the actual release as the floor.
+      // A nominal unbooked run can draw on the declared advance preparation.
       earliestStart,
+      slot,
     );
     // Material preparation starts with the films. It may finish before or
     // after either film. The line can start only once all three are present.
@@ -518,6 +580,62 @@ export class SupportRuntime {
     };
   }
 
+  private loadCreel(
+    booking: number,
+    loads: number,
+    id: string,
+    lotId: string,
+    tapeId: string,
+  ) {
+    const s = this.settings.creel;
+    const slot = earliest(this.creels);
+    const operator = earliest(this.creelCrew);
+    const start = Math.max(
+      booking,
+      this.creels[slot],
+      this.creelCrew[operator],
+    );
+    // Each request is a single consignment. The external crew is free
+    // after loading even if this particular station is still blocked.
+    const loaded = (this.creelCrew[operator] = start + loads * s.minutes);
+    const delay =
+      !s.delayedStation || s.delayedStation === slot + 1
+        ? (s.delay ?? 0) * loads
+        : 0;
+    const end = (this.creels[slot] = loaded + delay);
+    const job: CreelJob = {
+      lotId,
+      tapeId,
+      materialId: id,
+      loads,
+      slots: [],
+      station: slot + 1,
+      operator: operator + 1,
+      requested: booking,
+      ...(start <= this.end && { start }),
+      ...(loaded <= this.end && { loaded }),
+      ...(end <= this.end && { ready: end }),
+      queueMinutes: Math.max(0, Math.min(this.end, start) - booking),
+      delayMinutes: Math.max(0, Math.min(this.end, end) - loaded),
+    };
+    this.totals.creelJobs.push(job);
+    this.totals.creelLoads += loads;
+    this.event(
+      lotId,
+      "Creeling · " + (this.materials.get(id)?.name ?? id),
+      start,
+      Math.min(this.end, loaded),
+    );
+    if (delay)
+      this.event(
+        lotId,
+        "Creeler delay · Station " + job.station,
+        loaded,
+        Math.min(this.end, end),
+      );
+    return { job, end };
+  }
+
   private reserveTape(
     recipe: Recipe,
     requested: number,
@@ -525,6 +643,7 @@ export class SupportRuntime {
     tapeId: string,
     supply?: { lot: WeekLot; tape: Asset; product: Product },
     earliestStart = -Infinity,
+    slot?: string,
   ): FibreReservation {
     const s = this.settings.creel;
     const direct = { ready: requested, incoming: [] };
@@ -532,55 +651,63 @@ export class SupportRuntime {
     const id = fibreId(recipe);
     if (!id) return direct;
     const length = recipe.web
-      ? recipe.web.lengthM * recipe.web.rolls
+      ? grossWebMetres(recipe)
       : recipe.inputs.find((i) => i.unit.trim().toLowerCase() === "m")?.amount;
     if (!length) return direct;
-    const previous = this.fibre.get(tapeId);
-    if (previous && previous.id !== id)
-      this.fibreRest(previous.id, previous.left);
-    const remaining = previous?.id === id ? previous.left : 0;
-    const incoming =
-      previous && remaining > 0
-        ? previous.incoming.filter((load) => load.waiters !== undefined)
-        : [];
+    let stock = this.fibre.get(tapeId);
+    if (stock && stock.id !== id) {
+      this.fibreRest(stock);
+      stock = undefined;
+    }
+    const remaining = stock?.left ?? 0;
+    const incoming: Incoming[] = [];
+    if (stock && remaining > 0) {
+      if (slot) stock.job.slots.push(slot);
+      if (stock.shipment?.waiters) incoming.push(stock.shipment);
+    }
     const material = this.materials.get(id);
     const spool = material?.spoolLengthM ?? length;
     let ready =
-      previous?.id === id ? Math.max(requested, previous.ready) : requested;
-    const loads = Math.max(0, Math.ceil((length - remaining) / spool - 1e-9));
+      stock && remaining ? Math.max(requested, stock.ready) : requested;
+    const loads = Math.max(
+      remaining ? 0 : 1,
+      Math.ceil((length - remaining) / spool - 1e-9),
+    );
     if (loads > 0) {
-      const slot = earliest(this.creels);
-      const start = Math.max(
-        earliestStart,
-        this.creels[slot],
-        requested - s.lead,
-      );
-      const end = (this.creels[slot] = start + loads * s.minutes);
-      this.totals.creelLoads += loads;
-      this.event(
-        lotId,
-        "Creeling · " + (this.materials.get(id)?.name ?? id),
-        start,
-        end,
-      );
+      const booking = Math.max(earliestStart, requested - s.lead);
+      const { job, end } = this.loadCreel(booking, loads, id, lotId, tapeId);
+      stock = { id, job, left: 0, ready: requested };
       if (supply) {
         const load: Incoming = { waiters: [] };
+        stock.shipment = load;
         incoming.push(load);
         // A creel is common stock. Losing one consuming batch must not
         // cancel a shipment already allocated to another batch.
         const from = this.source(supply.product, supply.tape, [id], "fibres");
-        this.deliver(from, supply.tape, end, { ...supply.lot }, () => {
-          for (const done of load.waiters!) done();
-          load.waiters = undefined;
-        });
-      } else ready = Math.max(ready, this.dispatch(end, lotId));
+        this.deliver(
+          from,
+          supply.tape,
+          end,
+          { ...supply.lot },
+          () => {
+            for (const done of load.waiters!) done();
+            load.waiters = undefined;
+          },
+          job,
+        );
+      } else {
+        stock.ready = this.dispatch(end, lotId, job);
+        ready = Math.max(ready, stock.ready);
+      }
     }
-    let left = Math.max(0, remaining + loads * spool - length);
-    if (left + 1e-8 < (material ? minimumRemainder(material, "m") : 0)) {
-      this.fibreRest(id, left);
-      left = 0;
+    if (!stock) return direct;
+    if (loads && slot) stock.job.slots.push(slot);
+    stock.left = Math.max(0, remaining + loads * spool - length);
+    if (stock.left + 1e-8 < (material ? minimumRemainder(material, "m") : 0)) {
+      this.fibreRest(stock);
+      stock.left = 0;
     }
-    this.fibre.set(tapeId, { id, left, ready, incoming });
+    this.fibre.set(tapeId, stock);
     if (!incoming.length)
       this.totals.creelWait += Math.max(
         0,

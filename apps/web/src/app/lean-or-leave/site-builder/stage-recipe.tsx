@@ -1,3 +1,4 @@
+import { scrapKg } from "./web-scrap";
 import { filmPaper } from "./material-balance";
 import { useState } from "react";
 import { ArrowUpRight } from "lucide-react";
@@ -42,7 +43,9 @@ export function StageRecipe({
   const material = recipe?.filling && fillingMaterial(site, machine, recipe);
   const kg = recipe?.filling && mass(recipe.inputs, machine.capacity);
   const filling =
-    material && kg ? fillingPlan(recipe, material, kg) : undefined;
+    material && kg
+      ? fillingPlan(recipe, material, kg - scrapKg(recipe))
+      : undefined;
   return (
     <div className="sbp-effective">
       {!phases && (

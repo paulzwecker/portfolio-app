@@ -1,3 +1,4 @@
+import { scrapKg } from "./web-scrap";
 import {
   isRoutineCleaning,
   type Asset,
@@ -84,7 +85,8 @@ export function fillingIssue(
     pack.quantity <= 0
   )
     return "Check the output pack quantity and containers per slot.";
-  const size = kg ?? recipe.inputs.reduce((sum, i) => sum + i.amount, 0);
+  const size =
+    kg ?? recipe.inputs.reduce((sum, i) => sum + i.amount, 0) - scrapKg(recipe);
   if (
     !recipe.inputs.every((i) => i.unit.trim().toLowerCase() === "kg") ||
     !Number.isFinite(size) ||

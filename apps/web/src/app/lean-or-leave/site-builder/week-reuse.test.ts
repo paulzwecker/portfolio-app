@@ -1,6 +1,7 @@
 import { WeekCalendar } from "./week-calendar";
 import { FilmStock, type FrozenFilm } from "./film-reuse";
 import { routeForOrder } from "./commitment";
+import { storedRecipe } from "./recipe-scaling";
 import { describe, expect, it } from "vitest";
 import { filmReuseStudy } from "./week-reuse.fixture";
 import { simulateWeek, simulatePeriod } from "./week-engine";
@@ -19,10 +20,89 @@ function example() {
     expect(result.issues).toEqual([]);
     return result;
   };
-  return { site, plan, options, first, next, top, bottom, run };
+  return { site, plan, options, first, next, top, bottom, base, run };
 }
 
 describe("Film returns in the production calendar", () => {
+  function withScrap() {
+    const data = example();
+    const { base, first } = data;
+    const recipe = storedRecipe(
+      base.tape,
+      base.upper.product.id,
+      base.tapeStep.id,
+    )!;
+    recipe.startupScrapM = 20;
+    recipe.changeoverScrapM = 30;
+    first.filmM = 1650;
+    return data;
+  }
+  it("keeps the input on the tape line through the tail and applies each material minimum to the true remainder", () => {
+    const { top, bottom, run } = withScrap();
+    top.minRest = 50;
+    bottom.minRest = 51;
+    const [a, b] = run().lots;
+    const t = b.tapeRuns![0];
+    expect(a.tapeRuns![0].returns!.map((r) => r.metres)).toEqual([700, 700]);
+    expect(t).toMatchObject({
+      startupScrapM: 20,
+      changeoverScrapM: 30,
+      upperStockM: 700,
+      upperUsedM: 650,
+      lowerUsedM: 650,
+      fibreUsedM: 650,
+      returns: [
+        { metres: 50, status: "frozen" },
+        { metres: 50, status: "scrap" },
+      ],
+    });
+    const done = t.draws.at(-1)!.end;
+    expect(t.wound[0]).toBeLessThan(done);
+    for (const film of b.filmRuns!) {
+      expect(film.reuse!).toMatchObject({
+        replacesFilm: true,
+        usedM: 650,
+        finished: done,
+      });
+      expect(b.items.find((i) => i.id === film.id)?.consumed).toBe(done);
+    }
+    expect(b.area).toBe(600);
+  });
+  it("charges startup to returned film and the tail to fresh film after a single change per side", () => {
+    const { next, run } = withScrap();
+    Object.assign(next, { filmM: 1150, tapeM: 500, target: 1000 });
+    const b = run().lots[1];
+    const tape = b.tapeRuns![0];
+    for (const film of b.filmRuns!) {
+      expect(film.reuse!).toMatchObject({
+        rolls: 1,
+        replacesFilm: false,
+        usedM: 520,
+        finished: tape.wound[0],
+      });
+      expect(b.items.find((i) => i.id === film.id)?.consumed).toBe(
+        tape.draws.at(-1)!.end,
+      );
+    }
+    expect(tape.upperUsedM).toBeCloseTo(1050);
+    expect(tape.returns!.map((r) => Math.round(r.metres))).toEqual([
+      180, 180, 620, 620,
+    ]);
+    expect(b.area).toBe(1000);
+  });
+  it("does not reserve a short film that only covers the good roll", () => {
+    const { first, run } = withScrap();
+    first.filmM = 1599;
+    const [a, b] = run().lots;
+    for (const rest of a.tapeRuns![0].returns!) {
+      expect(rest.metres).toBeCloseTo(649);
+      expect(rest.status).toBe("frozen");
+    }
+    for (const film of b.filmRuns!) {
+      expect(film.reuse?.reason).toContain("Too short");
+      expect(film.reuse?.reserved).toBeUndefined();
+    }
+  });
   it("uses each released roll once, preserves cold time and draws only fresh resin", () => {
     const { site, plan, options, run, top, bottom, next } = example();
     const before = structuredClone({ site, plan, options });

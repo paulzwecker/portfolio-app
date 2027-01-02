@@ -589,6 +589,46 @@ Die Probe mit zwei Zugängen zählt von Minute 180 bis 320 genau 140 Minuten, ob
 
 [Prozess, Plan und Ergebnis](../../apps/web/src/app/lean-or-leave/site-builder/material-wait.test.ts) · [Anzeige](../../apps/web/src/app/lean-or-leave/site-builder/material-wait-view.test.ts) · [Assistent](../../apps/web/src/app/lean-or-leave/site-builder/assistant-material-wait.test.ts) · [Bedienvergleich](../../apps/web/e2e/plant-material-wait.spec.ts)
 
+## V22.23 · Filmversorgung und Ausschuss
+
+Die Tapeline braucht für den nächsten Lauf einen passenden Oberfilm und Unterfilm in ausreichender Länge. Beide müssen am Verbrauchsort vorliegen und vom Labor freigegeben sein. Die Harzchargen dürfen bei passendem Harzsystem verschieden sein. Unter „Tape supply“ zählt ein Satz erst, wenn beide Seiten bereitstehen. Die Zahl gilt für den gewählten Auftrag an dieser Linie zum Bedarfszeitpunkt. Ein verwendeter Satz entfällt beim nächsten Abruf. Für den Start müssen zusätzlich die Fasern bereitstehen.
+
+### Versorgung prüfen
+
+1. Die Testwoche über „Import plant“ und „Import as new plant“ in der Werksvorschau öffnen. **Plan → Orders → Compare simulated week → Tape supply** zeigt Filmseiten, Creeler und den gemeinsamen Start. Bei mehreren Läufen den betreffenden Vorgang wählen.
+2. Unter **Processes → Creeling** die externe Bereitstellung einstellen. „Delay per creel“ belegt nach dem Laden die gewählte Station für die eingestellten Minuten. Bei „Delayed station“ bedeutet 0 alle Stationen. Eine gemeinsam genutzte Lieferung erfährt die Verzögerung nur einmal. Die Transportzeit folgt separat.
+3. Im Assistenten etwa `Setze die Verzögerung an Creeler 1 auf 90 Minuten` anfordern, die beiden Werte prüfen und gemeinsam annehmen. Den Lauf neu berechnen. „Explain supply“ oder `Warum wartet die Tapeline?` erläutert den ausgewählten Vorgang.
+
+Der Auftrag A01 auf T2 ist am Donnerstag um 00:40 Uhr gebucht. Am Mittwoch um 22:10 Uhr beginnt der eigenständige Abruf. Nach 45 Minuten Beladen und 60 Minuten Transport treffen die Fasern um 23:55 Uhr ein. Die Buchung lässt 45 Minuten Reserve.
+
+| Eingriff in die Testwoche             | Terminbestimmender Eingang | Start T2 | Verschiebung |
+| ------------------------------------- | -------------------------- | -------- | -----------: |
+| Referenz                              | Fasern Mi 23:55            | Do 00:40 |        0 min |
+| Nur Oberfilm später                   | Oberfilm Do 02:05          | Do 02:05 |       85 min |
+| Nur Unterfilm später                  | Unterfilm Do 02:05         | Do 02:05 |       85 min |
+| Creeler +45 min                       | Fasern Do 00:40            | Do 00:40 |        0 min |
+| Creeler +46 min                       | Fasern Do 00:41            | Do 00:41 |        1 min |
+| Unterfilm später und Creeler +160 min | Fasern Do 02:35            | Do 02:35 |      115 min |
+
+Im letzten Fall fehlen nach Eintreffen des Unterfilms noch 30 Minuten bis zur Faserlieferung. Bei 130 Minuten Verzögerung am Creeler kommen beide Eingänge gleichzeitig um 02:05 Uhr. Die Auswertung nennt dann beide. Eine Sperre oder eine ausstehende Lieferung am Horizont lässt den Start offen.
+
+### Gutmenge und Verbrauch abstimmen
+
+Unter **Equipment → Recipes & BOM → Production scrap** gelten „Startup scrap“ für das Anfahren und „Changeover scrap“ für das unbrauchbare Ende des Laufs. Bestehende Rezepte starten mit null. Für den Assistenten den sichtbaren Rezept- oder Produktnamen und die Anlage angeben, etwa `Setze für Rezept „<Rezeptname>“ auf T1 den Anfahrausschuss auf 20 m und den Endausschuss auf 10 m.` Die Werte im Vorschlag kontrollieren und mit „Accept“ bestätigen.
+
+In der siebten Testwoche gelten folgende frei gewählte Beispielwerte.
+
+| Stufe                  | Anfahren | Ende | Wirkung                                                                                                           |
+| ---------------------- | -------: | ---: | ----------------------------------------------------------------------------------------------------------------- |
+| Mischer M2             |     2 kg | 3 kg | Von 250 kg gelangen 245 kg zur Abfüllung.                                                                         |
+| Film je Seite          |     20 m | 10 m | Für 1.200 m Gutfilm werden je 1.230 m beschichtet. Beide Seiten benötigen zusammen 153,75 kg Harz.                |
+| Tape je Lauf           |     20 m | 30 m | Zwei Rollen à 500 m benötigen zusammen je 1.050 m Oberfilm, Unterfilm und Faserbahn. Je Film bleiben 150 m übrig. |
+| Slitter je Masterrolle |      5 m |  5 m | Bei einem Meter Breite entstehen zweimal 490 m², insgesamt 980 m².                                                |
+
+Die Ausschussenden fallen pro durchgängigem Lauf einmal an. Eine weitere geschnittene Rolle im selben Lauf erzeugt keinen zusätzlichen Anfahrverlust. Ein Kern bleibt ein Stück je Rolle. Die Mindestrestmenge aus dem Materialstamm entscheidet separat über die weitere Verwendung. Ausschuss, unverbrauchter Bestand und vom Labor abgewiesene Rollen bleiben unterscheidbar. Die Beispielwerte sind keine Vorgabe für das Werk.
+
+[Mengen- und Zeitgrenzen](../../apps/web/src/app/lean-or-leave/site-builder/tape-supply.test.ts) · [Creeler und Warteschlangen](../../apps/web/src/app/lean-or-leave/site-builder/support.test.ts) · [Rezeptprüfung](../../apps/web/src/app/lean-or-leave/site-builder/recipe-scrap.test.ts)
+
 ## Was gehört wohin?
 
 Die folgende Aufteilung ist der Vorschlag für die nächsten Ausbaustufen. Die bestehenden Editor- und Laufzeitgrenzen sind in der [Architektur](ARCHITEKTUR.md) beschrieben.

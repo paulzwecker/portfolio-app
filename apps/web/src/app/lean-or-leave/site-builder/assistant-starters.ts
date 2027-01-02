@@ -1,3 +1,4 @@
+import { namedRecipes } from "./assistant-recipe-names";
 import {
   durationExamples,
   stockDurationExample,
@@ -781,6 +782,24 @@ export function conversationStarters(
     },
   );
   if (section === "Equipment") {
+    if (preview && (machine.kind === "film" || machine.kind === "tape")) {
+      const row = namedRecipes(site, machine).find(
+        ({ recipe: r }) => r.web && !r.startupScrapM && !r.changeoverScrapM,
+      );
+      if (row && !/[„“”";]/.test(row.name + machine.name))
+        starters.push({
+          kind: "recipe",
+          title: "Try startup and changeover scrap",
+          detail:
+            row.name + " · Example loss of 20 m at startup and 10 m at the end",
+          message:
+            "Set for recipe “" +
+            row.name +
+            "” on “" +
+            machine.name +
+            "” startup scrap to 20 m and changeover scrap to 10 m.",
+        });
+    }
     // The local example changes a named recipe only. Package capacities
     // always come from the selected output material, even in the preview.
     if (preview && machine.kind === "mixer") {

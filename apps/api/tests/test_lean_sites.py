@@ -489,6 +489,34 @@ def test_mixer_charges_are_linked_ordered_and_safe_to_publish() -> None:
         publish([charge], duplicate=True)
 
 
+def test_public_web_recipes_preserve_both_scrap_lengths_and_exclude_notes() -> None:
+    web = {"rolls": 2, "lengthM": 500, "minM": 400, "maxM": 1000, "widthM": 1}
+    recipe = {"web": web, "startupScrapM": 12.5, "changeoverScrapM": 0}
+
+    def publish(kind: str, values: dict[str, Any]) -> dict[str, Any]:
+        asset = {"kind": kind, "id": "T1", "recipes": [values]}
+        result = public_twin({"site": {**SITE, "assets": [asset]}})
+        return dict(result["site"]["assets"][0]["recipes"][0])
+
+    for kind in ("film", "tape"):
+        assert publish(kind, {**recipe, "private": "omit"}) == recipe
+    for value in (True, "20", -1, 0.001, 1_000_001):
+        with pytest.raises(ValueError):
+            publish("film", {**recipe, "startupScrapM": value})
+    for kind, unit, field in (
+        ("mixer", "kg", "startupScrapKg"),
+        ("slitter", "m", "changeoverScrapM"),
+    ):
+        values = {"inputs": [{"unit": unit, "amount": 100}], field: 5}
+        assert publish(kind, values) == values
+        with pytest.raises(ValueError):
+            publish(kind, {**values, field: 100})
+    with pytest.raises(ValueError):
+        publish("mixer", recipe)
+    with pytest.raises(ValueError):
+        publish("film", {"changeoverScrapM": 3})
+
+
 def test_timed_filling_uses_an_allowed_output_pack_and_projects_only_its_times() -> None:
     defaults: dict[str, Any] = {"minutesPerContainer": 6, "minutesPerSlot": 0}
     settings = {**defaults, "container": "Drum"}

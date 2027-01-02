@@ -32,6 +32,10 @@ RECIPE_FIELDS = {
     "bottomPaper",
     "phase",
     "webSpeed",
+    "startupScrapM",
+    "changeoverScrapM",
+    "startupScrapKg",
+    "changeoverScrapKg",
     "runLength",
     "rollWidth",
     "rolls",
@@ -58,6 +62,10 @@ _RANGES = {
     "minutesPerContainer": (1, 10080),
     "minutesPerSlot": (0, 10080),
     "webSpeed": (0.01, 10000),
+    "startupScrapM": (0, 1e6),
+    "changeoverScrapM": (0, 1e6),
+    "startupScrapKg": (0, 1e6),
+    "changeoverScrapKg": (0, 1e6),
     "rolls": (1, 1000),
     "runLength": (0.01, 1e6),
     "rollWidth": (0.01, 1e6),
@@ -150,6 +158,8 @@ def check_operation(f: dict[str, str], creating: bool) -> None:
             if not re.fullmatch(r"[0-9]+(?:[.,][0-9]+)?", value_text):
                 raise ValueError("Invalid operation number")
             value = float(value_text.replace(",", "."))
+            if "Scrap" in key and round(value, 2) != value:
+                raise ValueError("Use up to two decimals for scrap")
             if not low <= value <= high or (
                 key
                 in {

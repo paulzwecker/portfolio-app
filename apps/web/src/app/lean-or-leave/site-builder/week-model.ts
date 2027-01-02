@@ -234,6 +234,12 @@ export type FilmUse = {
   expired?: number;
 };
 export type TapeRun = {
+  // The target belongs to the whole tape run. Actual losses advance with
+  // the staffed line and can still be partial at the end of the horizon.
+  startupTargetM?: number;
+  changeoverTargetM?: number;
+  startupScrapM?: number;
+  changeoverScrapM?: number;
   remnantMinutes?: number;
   returns?: {
     id: string;
@@ -274,6 +280,8 @@ export type TapeRun = {
     end: number;
     roll: number;
     metres: number;
+    startupScrapM?: number;
+    changeoverScrapM?: number;
     fibreKg?: number;
     upperM: number;
     lowerM: number;
@@ -312,6 +320,14 @@ export function validFilmRolls(value: unknown): value is FilmRollPolicy {
   );
 }
 export type FilmRun = {
+  webDraw?: {
+    netTargetM: number;
+    startupTargetM: number;
+    changeoverTargetM: number;
+    goodM: number;
+    startupM: number;
+    changeoverM: number;
+  };
   reuse?: FilmUse;
   roll?: {
     lengthM: number;
@@ -589,6 +605,14 @@ export type WeekLot = {
   mixCheck?: MixCheck;
   filmRuns?: FilmRun[];
   tapeRuns?: TapeRun[];
+  tapeSupply?: import("./tape-supply").TapeSupply[];
+  fixedScrap?: {
+    operation: string;
+    machineId: string;
+    unit: "m" | "kg";
+    startup: number;
+    changeover: number;
+  }[];
   supply?: {
     filmId: string;
     target?: number;

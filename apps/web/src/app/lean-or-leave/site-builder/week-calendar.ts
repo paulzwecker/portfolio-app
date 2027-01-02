@@ -1547,6 +1547,13 @@ export class WeekCalendar {
             tape.returns,
           );
           if (roll !== undefined) this.at(until, () => tape.wound(roll, until));
+          if (
+            part.tape.kind === "wind" &&
+            part.tape.scrap === "changeover" &&
+            part.left === until - this.now &&
+            tape.tailComplete
+          )
+            this.at(until, () => tape.tailComplete!(until));
           if (rollChange) this.result.setup += until - this.now;
         }
         if (

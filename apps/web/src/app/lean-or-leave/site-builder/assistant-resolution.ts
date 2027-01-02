@@ -1,10 +1,14 @@
+import { namedRecipes } from "./assistant-recipe-names";
 import { assistantReply } from "@/app/api/lean-or-leave/assistant-contract";
 import {
   explicitIntent,
   explicitRequest,
   explicitBatch,
 } from "./assistant-explicit";
+import { scrapBasis } from "./recipe-scrap";
 import { deliveryLeadDays } from "./material-policy";
+import { supportSettings } from "./support";
+import { workflowSettingId } from "./workflow-fields";
 import { objectLinks } from "./assistant-master-data";
 import type { ProcessFocus } from "./assistant-process";
 import type { ModelTarget } from "./assistant-model";
@@ -192,6 +196,61 @@ function resolveValid(
         "I could not identify a unique answer. Can you repeat the full request with an exact name and value?",
       );
   }
+  // Two fixed losses on one uniquely named machine recipe. Do not infer
+  // a recipe from an operation, a product name or an earlier selection.
+  const scrap = text.match(
+    /^(?:setze für rezept|set for recipe) [„“"]([^„“”"]+)[“”"] (?:auf|on) (.+?) (?:den )?(?:anfahr[- ]?(?:ausschuss|scrap)|start[- ]?up scrap) (?:auf|to) (\d+(?:[.,]\d+)?)\s*(kg|m) (?:und|and) (?:den )?(?:endausschuss|wechsel[- ]?ausschuss|changeover[- ]?scrap) (?:auf|to) (\d+(?:[.,]\d+)?)\s*(kg|m)$/iu,
+  );
+  if (scrap && !input.includes("?")) {
+    const [, label, equipment, start, unit, end, tailUnit] = scrap;
+    const matches = catalogue.filter(
+      (t) =>
+        t.field === "equipment" &&
+        !t.create &&
+        fold(name(t)) === fold(unquote(equipment)),
+    );
+    const machine = site.assets.find((a) => a.id === matches[0]?.assetId);
+    const recipes =
+      machine &&
+      namedRecipes(site, machine).filter((r) => fold(r.name) === fold(label));
+    const basis =
+      machine &&
+      recipes?.length === 1 &&
+      scrapBasis(recipes[0].recipe, machine.kind);
+    if (
+      matches.length !== 1 ||
+      !basis ||
+      fold(unit) !== basis.unit ||
+      fold(tailUnit) !== basis.unit
+    )
+      return ask(
+        "Check the exact recipe and machine names. Use kg for mixers and m for film, tape and slitter recipes.",
+      );
+    return review(
+      assistantReply(
+        {
+          reply: "Review both losses on " + machine.name + " before accepting.",
+          questions: [],
+          changes: [
+            {
+              id: matches[0].id,
+              fields: [
+                { key: "recipe", value: recipes[0].name },
+                { key: basis.fields[0], value: start },
+                { key: basis.fields[1], value: end },
+              ],
+              reason:
+                "Apply startup and changeover scrap once per " +
+                basis.scope +
+                ".",
+              assumption: false,
+            },
+          ],
+        },
+        matches,
+      ),
+    );
+  }
   // Use the selected block on the open canvas. A name from an earlier
   // diagnostic answer cannot authorize an edit to another graph or revision.
   const duration =
@@ -257,6 +316,61 @@ function resolveValid(
           ],
         },
         [target],
+      ),
+    );
+  }
+  const creeler =
+    text.match(
+      /^setze die verzögerung an creeler (\d+) auf (\d+)\s*min(?:uten?)?$/iu,
+    ) ??
+    text.match(
+      /^set (?:the )?delay at creeler (\d+) to (\d+)\s*min(?:utes?)?$/iu,
+    );
+  if (creeler && !input.includes("?")) {
+    const station = Number(creeler[1]);
+    const delay = Number(creeler[2]);
+    const settings = supportSettings(site).creel;
+    const values = { delayedStation: station, delay };
+    const targets = catalogue.filter(
+      (t) => t.field === "workflow" && t.workflow === "creel",
+    );
+    if (!targets.length || station < 1 || station > settings.slots)
+      return ask(
+        "Choose an existing creeler station, numbered from 1 to " +
+          settings.slots +
+          ".",
+      );
+    const changes = Object.entries(values).flatMap(([key, value]) => {
+      const id = workflowSettingId("creel", key);
+      if (targets.find((t) => t.id === id)?.current === String(value))
+        return [];
+      return [
+        {
+          id,
+          values: [value],
+          reason:
+            "Use " +
+            delay +
+            " min per new load at station " +
+            station +
+            ". This replaces the previous station selection and delay.",
+          assumption: false,
+        },
+      ];
+    });
+    if (!changes.length)
+      return ask(
+        "This station already has that delay. Which setting should change?",
+      );
+    return review(
+      assistantReply(
+        {
+          reply:
+            "Review the station and delay together. The operator is released after loading.",
+          questions: [],
+          changes,
+        },
+        targets,
       ),
     );
   }

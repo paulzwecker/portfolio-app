@@ -272,6 +272,27 @@ describe("Film campaign controls and replay", () => {
     expect(text).toContain("Release " + clock(375));
     expect(text).toContain("Roll 2 · 300 m");
     expect(text).not.toContain("A-1-T1.2");
+    const tape = lots[1].tapeRuns![0];
+    Object.assign(tape, {
+      startupTargetM: 12,
+      startupScrapM: 12,
+      changeoverTargetM: 8,
+      changeoverScrapM: 0,
+    });
+    tape.draws.unshift({
+      start: 323,
+      end: 325,
+      roll: 1,
+      metres: 0,
+      startupScrapM: 12,
+      upperM: 12,
+      lowerM: 12,
+      fibreM: 12,
+    });
+    expect(panel()).toContain("Startup scrap 12 of 12 m");
+    expect(panel()).toContain("Changeover scrap 0 of 8 m");
+    expect(panel()).toContain("Startup scrap · 12 m");
+    expect(panel()).toContain("900 of 1,200 m run");
     lots[1].tapeRuns![0].returns = [
       {
         id: "A-1-O1-rest",

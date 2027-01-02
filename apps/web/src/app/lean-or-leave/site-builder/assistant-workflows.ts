@@ -5,6 +5,7 @@ import { editPlantWorkflows, plantWorkflows } from "./support-workflows";
 import {
   rollSources,
   validWorkflowValue,
+  workflowBounds,
   workflowSettings,
 } from "./workflow-fields";
 import type { ChatTarget } from "./assistant-types";
@@ -17,10 +18,8 @@ export function workflowTargets(site: Site): ModelTarget[] {
     return [];
   const s = supportSettings(site);
   const rows: ModelTarget[] = [];
-  for (const [
-    id,
-    { group, key, label, unit, min, max, choices },
-  ] of workflowSettings) {
+  for (const [id, { group, key, label, unit, choices }] of workflowSettings) {
+    const { min, max } = workflowBounds(s, id);
     const section = group ? s[group] : undefined;
     const value = section
       ? Object.entries(section).find(([name]) => name === key)?.[1]
@@ -63,6 +62,9 @@ export function workflowTargets(site: Site): ModelTarget[] {
         s.enabled,
         active,
         section && "enabled" in section && section.enabled,
+        ...(group === "creel"
+          ? [s.creel.delayedStation, s.creel.slots, s.creel.delay]
+          : []),
       ]),
     });
   }

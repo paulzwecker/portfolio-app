@@ -1,4 +1,11 @@
-import { FilmPool, tapeBalance, type FilmPair } from "./film-pairing";
+import { scrapMetres, scrapKg } from "./web-scrap";
+import { filmReady, type TapeSupply } from "./tape-supply";
+import {
+  FilmPool,
+  tapeBalance,
+  tapeRecipeBalance,
+  type FilmPair,
+} from "./film-pairing";
 import { FilmSequence, nominalHandover } from "./film-sequence";
 import { checkBeforeMix, fixedMixer } from "./before-mix";
 import { FilmStock, type FilmFeed } from "./film-reuse";
@@ -1375,7 +1382,11 @@ export function simulatePeriod(
       } else tryShip(route);
     }
     function tryShip(route: WeekRoute) {
-      if (campaign?.crossBatch && !allInputsSettled()) return;
+      if (
+        (campaign?.crossBatch || route.tapeRecipe.changeoverScrapM) &&
+        !allInputsSettled()
+      )
+        return;
       if (lot.status !== "open" || !required) return;
       if (shipping) return checkStaged?.();
       if (survivors().length !== required) return;
@@ -1558,6 +1569,7 @@ export function simulatePeriod(
     function cut(r: WeekRoute, mother: WeekItem, ordinal: number) {
       const { slitter } = r;
       const id = mother.id + "-S";
+      let trim: NonNullable<WeekLot["fixedScrap"]>[number] | undefined;
       enqueue({
         lot,
         priority,
@@ -1570,11 +1582,22 @@ export function simulatePeriod(
         itemId: id,
         label: "Slit Tapes",
         begin: () => {
+          if (scrapMetres(r.slitRecipe)) {
+            trim = {
+              operation: id,
+              machineId: slitter.id,
+              unit: "m",
+              startup: r.slitRecipe.startupScrapM ?? 0,
+              changeover: 0,
+            };
+            (lot.fixedScrap ??= []).push(trim);
+          }
           const inbound = inputs.get(r);
           if (options.rollBuffers && inbound)
             after(0, () => release(lot, inbound, mother));
         },
         done: () => {
+          if (trim) trim.changeover = r.slitRecipe.changeoverScrapM ?? 0;
           queues.get(slitter.id)?.delete(mother);
           const bundle = item(
             "slit",
@@ -1582,7 +1605,7 @@ export function simulatePeriod(
             slitter,
             r.slitMaterial,
             [mother.id],
-            mother.area,
+            length * width,
           );
           qc(
             slitter,
@@ -1602,12 +1625,63 @@ export function simulatePeriod(
       r: WeekRoute,
       index: number,
       parents: string[],
+      delivery: TapeSupply,
       physical?: FilmPair,
-      creelAt = 0,
     ) {
       const { tape } = r;
       const id = lot.id + "-T" + index;
-      const run = physical ? tapeBalance(physical, creelAt) : undefined;
+      const run = physical
+        ? tapeBalance(physical, delivery.fibreAt!)
+        : scrapMetres(r.tapeRecipe)
+          ? tapeRecipeBalance(
+              r,
+              id,
+              parents,
+              Math.max(delivery.top!.at, delivery.bottom!.at),
+              delivery.fibreAt!,
+            )
+          : undefined;
+      // The final good roll can be inspected while the line still consumes
+      // the trailing web. Keep both inputs reserved through that last draw.
+      const tail = !!run?.changeoverTargetM;
+      function recordSurplus() {
+        if (physical || !result.remainders) return;
+        for (const [part, material] of [
+          [r.upper, r.upperMaterial],
+          [r.lower, r.lowerMaterial],
+        ] as const) {
+          const web = part.filmRecipe.web;
+          const used = r.tapeRecipe.inputs.find(
+            (i) => i.materialId === material.id,
+          )?.amount;
+          if (web && used !== undefined)
+            recordRest(
+              result.remainders,
+              material,
+              web.lengthM * web.rolls - used,
+              "m",
+            );
+        }
+      }
+      function settle(j: number, at: number) {
+        if (physical && run) {
+          for (const input of physical) {
+            const use = input.returned?.use;
+            if (use && j === use.rolls)
+              returnFilm(calendar, filmStock, input, run, input.returned);
+            if (j === rolls && !use?.replacesFilm) {
+              input.row.consumed = at;
+              returnFilm(calendar, filmStock, input, run);
+            }
+          }
+          if (j === rolls) for (const input of physical) input.consumed();
+        } else if (run && j === rolls) {
+          recordSurplus();
+          for (const row of lot.items)
+            if (parents.includes(row.id)) row.consumed = at;
+        }
+        if (tail && j === rolls) tryShip(r);
+      }
       if (run) (lot.tapeRuns ??= []).push(run);
       function wound(j: number, at: number) {
         if (lot.status !== "open" || stopped(lot, id)) return;
@@ -1621,22 +1695,13 @@ export function simulatePeriod(
           tape,
           r.rollMaterial,
           sources?.map((row) => row.id) ?? parents,
-          length * width,
+          (length + scrapMetres(r.slitRecipe)) * width,
           sources,
-          !physical || j === rolls,
+          !run || (!tail && j === rolls),
         );
         mother.workId = id;
         run?.wound.push(at);
-        if (physical && run) {
-          for (const input of physical) {
-            const use = input.returned?.use;
-            if (use && j === use.rolls)
-              returnFilm(calendar, filmStock, input, run, input.returned);
-            if (j === rolls && !use?.replacesFilm)
-              returnFilm(calendar, filmStock, input, run);
-          }
-          if (j === rolls) for (const input of physical) input.consumed();
-        }
+        if (!tail || j < rolls) settle(j, at);
         qc(
           tape,
           r.tapeStep,
@@ -1656,40 +1721,29 @@ export function simulatePeriod(
         resin: r.resin,
         label: "Impregnate",
         itemId: id,
-        ...(run && campaign
+        ...(run
           ? {
               tapeRun: {
                 run,
-                changeMinutes: campaign.rollChangeMinutes,
+                changeMinutes: campaign?.rollChangeMinutes ?? 0,
                 returns: physical?.map((i) => i.returned?.use),
                 wound,
+                ...(tail && {
+                  tailComplete: (at: number) => settle(rolls, at),
+                }),
               },
             }
           : {}),
+        working: () => {
+          delivery.working = now();
+        },
         begin: () => {
-          if (run) {
-            run.started = now();
-            return;
-          }
-          if (!result.remainders) return;
-          for (const [part, material] of [
-            [r.upper, r.upperMaterial],
-            [r.lower, r.lowerMaterial],
-          ] as const) {
-            const web = part.filmRecipe.web;
-            const used = r.tapeRecipe.inputs.find(
-              (i) => i.materialId === material.id,
-            )?.amount;
-            if (web && used !== undefined)
-              recordRest(
-                result.remainders,
-                material,
-                web.lengthM * web.rolls - used,
-                "m",
-              );
-          }
+          delivery.started = now();
+          if (run) run.started = now();
+          if (!run) recordSurplus();
         },
         done: () => {
+          delivery.finished = now();
           if (run) run.finished = now();
           else for (let j = 1; j <= rolls; j++) wound(j, now());
         },
@@ -1727,6 +1781,86 @@ export function simulatePeriod(
           return { index, only, donor, slot, target, cutAt };
         },
       );
+    // A booked creel is an independent supplier. Even if resin or film
+    // production slips, allocation starts at the booked call-off time.
+    // The upper film owns this gate, including cross-batch lower films.
+    const gates = new Map<string, { delivery: TapeSupply; notify?: Call }>();
+    function supplyGate(route: WeekRoute, slot: string, target?: number) {
+      const current = gates.get(slot);
+      if (current) return current;
+      const delivery: TapeSupply = {
+        id: slot,
+        machineId: route.tape.id,
+        target,
+        release: order.release,
+      };
+      (lot.tapeSupply ??= []).push(delivery);
+      const gate: { delivery: TapeSupply; notify?: Call } = { delivery };
+      gates.set(slot, gate);
+      const plannedPrep =
+        supportPlan.enabled && supportPlan.creel.enabled && target !== undefined
+          ? Math.max(order.release, target - creelLead)
+          : now();
+      // A film hold can cancel one pair while its siblings keep the lot
+      // open. Recheck after inbound and inventory waits, before allocation.
+      const cancelled = () =>
+        delivery.hold || stopped(lot, slot) || lot.status !== "open";
+      const request = () => {
+        if (cancelled()) return;
+        delivery.requested = now();
+        materials?.lock(slot);
+        const fibre = fibreId(route.tapeRecipe);
+        const inbound = fibre ? byInput.get(slot)?.get(fibre) : undefined;
+        const at = Math.max(now(), inbound ?? 0);
+        const from = now();
+        const prepare = () => {
+          if (cancelled()) return;
+          issue(slot, at, () => {
+            if (cancelled()) return;
+            // Unbooked stock may already be prepared within the configured
+            // lead. A known booking or physical issue sets a hard lower bound.
+            const earliest =
+              target !== undefined || inventory?.uses(slot)
+                ? now()
+                : Math.max(order.release, inbound ?? 0);
+            calendar.support.whenTapeReady(
+              route.tapeRecipe,
+              lot,
+              route.tape,
+              b.product,
+              earliest,
+              slot,
+            )(() => {
+              delivery.fibreAt = now();
+              gate.notify?.();
+            });
+          });
+        };
+        if (at <= from) return prepare();
+        const name =
+          site.materials?.find((m) => m.id === fibre)?.name ?? "Fibre";
+        calendar.at(Math.min(at, end), () =>
+          log(
+            lot,
+            route.tape.id,
+            "wait",
+            "Inbound · " + name,
+            from,
+            Math.min(lot.end ?? end, at),
+            { itemId: slot },
+          ),
+        );
+        after(at - from, prepare);
+      };
+      if (plannedPrep > now()) after(plannedPrep - now(), request);
+      else request();
+      return gate;
+    }
+    if (!isSale(r) && supportPlan.enabled && supportPlan.creel.enabled)
+      for (const req of filmRequests())
+        if (!req.donor && req.target !== undefined)
+          supplyGate(r, req.slot, req.target);
+
     function startFilms(
       r: WeekRoute,
       cover?: ReturnType<typeof checkBeforeMix>,
@@ -1751,84 +1885,34 @@ export function simulatePeriod(
       const { tape } = r;
       const { film } = r.upper;
       const fibre = fibreId(r.tapeRecipe);
-      materials?.lock(slot);
       const fibreAt = fibre ? byInput.get(slot)?.get(fibre) : undefined;
-      const incoming =
-        fibreAt !== undefined
-          ? {
-              at: fibreAt,
-              material:
-                site.materials?.find((m) => m.id === fibre)?.name ?? "Fibre",
-            }
-          : undefined;
-      // Request the creel against the same tape booking as the film pair.
-      // Delay allocation itself so future bookings cannot occupy a slot early.
+      let physicalPair: FilmPair | undefined;
+      const gate = donor ? undefined : supplyGate(r, slot, target);
+      const delivery = gate?.delivery;
       const plannedPrep =
         supportPlan.enabled && supportPlan.creel.enabled && target !== undefined
           ? target - creelLead
           : now();
-      const request = Math.max(now(), plannedPrep, incoming?.at ?? 0);
-      let physicalPair: FilmPair | undefined;
-      let creelAt = 0;
       let started = false;
-      let prepared = false;
       const startTape = () => {
         if (
-          !started &&
-          prepared &&
-          readyCount === 2 &&
-          !stopped(lot, lot.id + "-T" + index)
-        ) {
-          started = true;
-          impregnate(
-            r,
-            index,
-            physicalPair?.map((f) => f.row.id) ?? [
-              lot.id + "-O" + index,
-              lot.id + "-U" + index,
-            ],
-            physicalPair,
-            creelAt,
-          );
-        }
+          started ||
+          readyCount !== 2 ||
+          delivery?.fibreAt === undefined ||
+          stopped(lot, slot) ||
+          lot.status !== "open"
+        )
+          return;
+        started = true;
+        impregnate(
+          r,
+          index,
+          [delivery.top!.id, delivery.bottom!.id],
+          delivery,
+          physicalPair,
+        );
       };
-      const prepareCreel = () =>
-        !stopped(lot, lot.id + "-T" + index) &&
-        calendar.support.whenTapeReady(
-          r.tapeRecipe,
-          lot,
-          tape,
-          b.product,
-          inventory?.uses(lot.id + "-T" + index)
-            ? now()
-            : request > 0 && target !== undefined
-              ? request
-              : incoming?.at,
-        )(() => {
-          creelAt = now();
-          prepared = true;
-          startTape();
-        });
-      const requestCreel = () =>
-        issue(lot.id + "-T" + index, request, prepareCreel);
-      // The upper film's batch owns the only creel reservation.
-      if (!donor && request > now()) {
-        if (incoming && incoming.at > Math.max(now(), plannedPrep)) {
-          const from = Math.max(now(), plannedPrep);
-          calendar.at(Math.min(request, end), () =>
-            log(
-              lot,
-              tape.id,
-              "wait",
-              "Inbound · " + incoming.material,
-              from,
-              Math.min(lot.end ?? end, request),
-              { itemId: lot.id + "-T" + index },
-            ),
-          );
-        }
-        after(request - now(), requestCreel);
-      } else if (!donor) requestCreel();
+      if (gate) gate.notify = startTape;
       const demandAt =
         fibreAt === undefined ? target : Math.max(target ?? 0, fibreAt);
       const choices =
@@ -1888,6 +1972,8 @@ export function simulatePeriod(
           freshReady = true;
           offer();
         }
+        const exchangeable =
+          !!campaign?.crossBatch && !pinned && !(only && order.filmReuse);
         function offer() {
           if (lot.status !== "open" || stopped(lot, id)) return;
           if (
@@ -1898,6 +1984,11 @@ export function simulatePeriod(
             return;
           if (campaign) {
             const row = lot.items.find((i) => i.id === id)!;
+            if (delivery && (stage === "upper" || !exchangeable))
+              delivery[stage === "upper" ? "top" : "bottom"] = filmReady(
+                row,
+                returned?.row,
+              );
             filmPool.offer({
               route: r,
               lot,
@@ -1905,17 +1996,27 @@ export function simulatePeriod(
               row,
               slot,
               returned,
-              allowExchange:
-                campaign.crossBatch && !pinned && !(only && order.filmReuse),
+              allowExchange: exchangeable,
               consumed: () => settleFilms(r),
               lost: (expired, inputs) => losePair(r, expired, inputs),
               accept: (inputs) => {
                 physicalPair = inputs;
+                delivery!.top = filmReady(
+                  inputs[0].row,
+                  inputs[0].returned?.row,
+                );
+                delivery!.bottom = filmReady(
+                  inputs[1].row,
+                  inputs[1].returned?.row,
+                );
                 readyCount = 2;
                 bothReady();
               },
             });
           } else {
+            delivery![stage === "upper" ? "top" : "bottom"] = filmReady(
+              lot.items.find((item) => item.id === id)!,
+            );
             readyCount++;
             bothReady();
           }
@@ -1925,7 +2026,7 @@ export function simulatePeriod(
           // preparation window, before the tape job is enqueued.
           if (
             readyCount === 2 &&
-            !prepared &&
+            delivery?.fibreAt === undefined &&
             target !== undefined &&
             plannedPrep > now()
           ) {
@@ -2004,6 +2105,17 @@ export function simulatePeriod(
             finishDraw();
             continue;
           }
+        }
+        if (scrapMetres(part.filmRecipe)) {
+          const web = part.filmRecipe.web!;
+          run.webDraw = {
+            netTargetM: web.lengthM * web.rolls,
+            startupTargetM: part.filmRecipe.startupScrapM ?? 0,
+            changeoverTargetM: part.filmRecipe.changeoverScrapM ?? 0,
+            goodM: 0,
+            startupM: 0,
+            changeoverM: 0,
+          };
         }
         // Winding frees the roll for sampling even while the machine is
         // completing its recipe. Classic orders hand it off at cycle end.
@@ -2089,6 +2201,12 @@ export function simulatePeriod(
             hold: () => {
               if (roll.removedAt !== undefined) return;
               record.heldAt = now();
+              if (
+                delivery &&
+                (stage === "upper" || !exchangeable) &&
+                !delivery.hold
+              )
+                delivery.hold = { at: now(), id, side: stage };
             },
           });
         }
@@ -2562,6 +2680,7 @@ export function simulatePeriod(
       else enqueueMixer(bookings.get("mix"));
     }
     function enqueueMixer(bookedAt?: number) {
+      let loss: NonNullable<WeekLot["fixedScrap"]>[number] | undefined;
       lot.reason = "Waiting for " + mixer.name;
       calendar.enqueue({
         lot,
@@ -2590,10 +2709,21 @@ export function simulatePeriod(
         resin: r.resin,
         label: b.mixStep.name,
         begin: () => {
+          if (scrapKg(b.mixRecipe)) {
+            loss = {
+              operation: lot.id + "-mix",
+              machineId: mixer.id,
+              unit: "kg",
+              startup: b.mixRecipe.startupScrapKg ?? 0,
+              changeover: 0,
+            };
+            (lot.fixedScrap ??= []).push(loss);
+          }
           calendar.support.consumeMixer(lot);
           lot.reason = "Resin production in progress";
         },
         done: () => {
+          if (loss) loss.changeover = b.mixRecipe.changeoverScrapKg ?? 0;
           lot.batchEnd = now();
           lot.reason = "Lot awaiting pickup";
           calendar.held.add(mixer.id);

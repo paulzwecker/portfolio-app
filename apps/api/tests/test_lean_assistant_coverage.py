@@ -123,6 +123,10 @@ def test_editors_accept_the_web_examples_and_cover_every_field() -> None:
         ({"recipe": "Blend", "amount": "50", "ingredient": "equipment:M2"}, False),
         ({"recipe": "new", "recipeName": "Blend"}, False),
         ({"recipe": "Blend", "webSpeed": "-12"}, False),
+        ({"recipe": "Film", "startupScrapM": "-1"}, False),
+        ({"recipe": "Film", "changeoverScrapM": "1000001"}, False),
+        ({"recipe": "Film", "changeoverScrapM": "0.001"}, False),
+        ({"startupScrapM": "25"}, False),
         (
             {
                 "activity": "cleaning",
@@ -223,6 +227,21 @@ def test_recipe_lookup_describes_check_and_conditional_top_up_without_raw_refere
     assert "Charge Base" in rows
     assert rows[-4:] == ["Check Base", "1.5 kg shortfall", "2 min top-up if short", "4 min recheck"]
     assert "local-1" not in str(rows) and "private" not in str(rows)
+
+
+def test_recipe_lookup_reports_both_web_losses_even_when_one_is_zero() -> None:
+    rows = _recipe(
+        {
+            "name": "F1",
+            "recipe_name": "Film",
+            "recipe_inputs": [],
+            "recipe_phases": [],
+            "recipe_startupScrapM": 12.5,
+            "recipe_changeoverScrapM": 0,
+        }
+    )
+    assert "Startup scrap 12.5 m per run" in rows
+    assert "Changeover scrap 0 m per run" in rows
 
 
 def test_recipe_lookup_uses_filling_times_and_excludes_the_replaced_duration() -> None:

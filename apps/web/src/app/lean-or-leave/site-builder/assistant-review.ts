@@ -204,9 +204,11 @@ export function previewChanges(
       const label = change.fields.find((f) => f.key === "recipe")?.value;
       const index =
         source.recipes?.findIndex(
-          (r) =>
-            r.name.trim().normalize("NFC").toLowerCase() ===
-            label?.trim().normalize("NFC").toLowerCase(),
+          (r, i) =>
+            (source.recipeLabels?.[i] ?? r.name)
+              .trim()
+              .normalize("NFC")
+              .toLowerCase() === label?.trim().normalize("NFC").toLowerCase(),
         ) ?? -1;
       const output = source.recipeOutputs[index];
       if (

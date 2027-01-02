@@ -59,6 +59,12 @@ export function returnFilm(
     status: "waiting",
   };
   (tape.returns ??= []).push(part);
+  // The tail can keep the input on the machine beyond the last good roll.
+  // An expired remainder cannot travel or schedule a timer in the past.
+  if (row.expires <= calendar.now) {
+    part.status = "expired";
+    return;
+  }
   if (metres + 1e-8 < minimumRemainder(material, "m")) {
     part.status = "scrap";
     if (result.remainders) recordRest(result.remainders, material, metres, "m");

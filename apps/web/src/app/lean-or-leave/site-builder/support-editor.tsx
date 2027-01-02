@@ -1,6 +1,7 @@
 import { FieldPreview } from "./assistant-preview";
 import {
   workflowSettings,
+  workflowBounds,
   workflowSettingId,
   workflowFields,
   rollSources,
@@ -117,7 +118,8 @@ export function PlantWorkflowCanvas({
     key: keyof SupportSettings[K] & string,
   ) {
     const id = workflowSettingId(kind, key);
-    const { min, max, label, unit } = workflowSettings.get(id)!;
+    const { label, unit } = workflowSettings.get(id)!;
+    const { min, max } = workflowBounds(s, id);
     return (
       <>
         <Field
@@ -395,17 +397,26 @@ export function PlantWorkflowCanvas({
             {tab === "creel" && (
               <>
                 <p>
-                  A dedicated crew loads creels while production runs. For each
-                  fibre and tape line, one load covers the run length in the
-                  material master. Changing fibre requires a freshly loaded
-                  creel.
+                  An external crew prepares fibres while film production runs.
+                  Each tape line draws on its own spool balance, including
+                  start-up and end losses. Changing fibre requires a new load.
                 </p>
                 <div className="sbu-fields">
                   {show("request") && number("creel", "lead")}
                   {show("prepare") && number("creel", "slots")}
                   {show("prepare") && number("creel", "operators")}
                   {show("load") && number("creel", "minutes")}
+                  {show("delay") && number("creel", "delay")}
+                  {show("delay", "prepare") &&
+                    number("creel", "delayedStation")}
                 </div>
+                {show("delay", "prepare") && (
+                  <p>
+                    A delay holds the selected station after each load. The
+                    operator can move to another station. Choose 0 for all
+                    stations or 1 to {s.creel.slots} for one station.
+                  </p>
+                )}
                 {show("load", "request") && (
                   <>
                     <h4>Run lengths from the material master</h4>

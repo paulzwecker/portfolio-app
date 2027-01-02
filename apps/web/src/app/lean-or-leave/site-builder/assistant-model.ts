@@ -30,6 +30,7 @@ import { saveMaterial } from "./materials";
 import {
   recipeUses,
   shiftName,
+  type Asset,
   type Material,
   type Recipe,
   type Shift,
@@ -71,6 +72,8 @@ export type ModelTarget = ChatTarget & {
   // Local links for assembling a request, never serialized as fields.
   links?: string[];
   recipes?: Recipe[];
+  equipmentKind?: Asset["kind"];
+  recipeLabels?: string[];
   recipeOutputs?: (Material | undefined)[];
   fingerprint: string;
   assetId?: string;

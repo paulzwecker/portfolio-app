@@ -10,6 +10,7 @@ import {
   type Step,
 } from "./model";
 import { validBom } from "./bom";
+import { scrapIssue } from "./recipe-scrap";
 import { validPackaging } from "./packaging";
 import { mixerProjection } from "./process-helpers";
 
@@ -97,6 +98,7 @@ export function validRecipes(
       return false;
     if (
       (recipe.web !== undefined && site.recipeVersion !== 6) ||
+      scrapIssue(recipe, asset.kind) ||
       !validBom(recipe, asset)
     )
       return false;

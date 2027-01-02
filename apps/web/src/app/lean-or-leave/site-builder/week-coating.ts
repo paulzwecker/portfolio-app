@@ -283,6 +283,24 @@ export function advanceFilm(
       );
       run.usedKg = Math.abs(remaining) <= eps ? target : target - remaining;
       lot.usedKg = step.base + run.usedKg;
+      const web = run.webDraw;
+      if (web) {
+        const gross =
+          web.startupTargetM + web.netTargetM + web.changeoverTargetM;
+        const metres = gross * (run.usedKg / run.demandKg);
+        web.startupM = Math.min(web.startupTargetM, metres);
+        web.goodM = Math.min(
+          web.netTargetM,
+          Math.max(0, metres - web.startupTargetM),
+        );
+        web.changeoverM =
+          step.final && left === elapsed && !remaining
+            ? web.changeoverTargetM
+            : Math.min(
+                web.changeoverTargetM,
+                Math.max(0, metres - web.startupTargetM - web.netTargetM),
+              );
+      }
       if (!job.changeMinutes)
         run.changes += Math.max(
           0,

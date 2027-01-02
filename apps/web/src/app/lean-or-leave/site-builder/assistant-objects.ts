@@ -1,3 +1,4 @@
+import { namedRecipes } from "./assistant-recipe-names";
 import { recipeContext } from "./assistant-operations";
 import { fillingMaterial } from "./resin-filling";
 import { shiftLabel, rotationTargets } from "./assistant-rotation";
@@ -132,6 +133,7 @@ export function objectTargets(site: Site): ModelTarget[] {
     }
   }
 
+  const displayRecipes = new Map<string, string[]>();
   function add(
     field: Editor,
     id: string,
@@ -161,7 +163,11 @@ export function objectTargets(site: Site): ModelTarget[] {
       ...((field === "equipment" || field === "location") && {
         removalRevision: removalRevision(site),
       }),
-      ...(equipment && { recipes: equipment.recipes }),
+      ...(equipment && {
+        recipes: equipment.recipes,
+        equipmentKind: equipment.kind,
+        recipeLabels: displayRecipes.get(id),
+      }),
       ...(equipment &&
         equipment.kind === "mixer" && {
           recipeOutputs: equipment.recipes?.map((recipe) =>
@@ -191,6 +197,11 @@ export function objectTargets(site: Site): ModelTarget[] {
       ? assets.get(a.storage.parentId)
       : undefined;
     const machine = isMachine(a);
+    if (machine && a.recipes?.length)
+      displayRecipes.set(
+        a.id,
+        namedRecipes(site, a).map((r) => r.name),
+      );
     const layout = a.kind === "rack" ? layoutFor(a) : undefined;
     const products = machine
       ? site.products.filter((product) =>
@@ -211,7 +222,7 @@ export function objectTargets(site: Site): ModelTarget[] {
         a.width + " × " + a.height + " m at " + a.x + ", " + a.y + " m",
         hall && "Building " + hall.name,
         machine && maintenanceSummary(a.parts),
-        machine && recipeContext(a),
+        machine && recipeContext(displayRecipes.get(a.id) ?? []),
         (isRoom(a) || a.kind === "rack") &&
           "Height " + heightOf(site, a) + " m",
         (isRoom(a) || a.kind === "rack") &&

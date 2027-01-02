@@ -241,7 +241,17 @@ def lookup_twin(
         recipes = _items(entry["recipes"])
         recipe = recipes.c.value
         columns.extend(
-            recipe[k].label("recipe_" + k) for k in ("name", "inputs", "phases", "filling")
+            recipe[k].label("recipe_" + k)
+            for k in (
+                "name",
+                "inputs",
+                "phases",
+                "filling",
+                "startupScrapM",
+                "changeoverScrapM",
+                "startupScrapKg",
+                "changeoverScrapKg",
+            )
         )
         order.append(recipes.c.ordinality)
     if query.topic == "equipment":
@@ -549,6 +559,10 @@ def _location(row: dict[str, Any], refs: dict[str, dict[str, Any]]) -> list[str]
 
 def _recipe(row: dict[str, Any]) -> list[str]:
     fields = [_text(row["name"]), _text(row["recipe_name"])]
+    for key, label in (("startup", "Startup scrap"), ("changeover", "Changeover scrap")):
+        for unit, scope in (("M", "m per run"), ("Kg", "kg per batch")):
+            if scrap := _number(row.get(f"recipe_{key}Scrap{unit}"), scope):
+                fields.append(f"{label} {scrap}")
     filling = row.get("recipe_filling")
     if isinstance(filling, dict):
         fields.extend(

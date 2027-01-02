@@ -37,6 +37,7 @@ import { RecipeTabs, ProcedureEditor, type RecipeTab } from "./recipe-tabs";
 import { recipeUseKey } from "./recipe-groups";
 import { RecipeInputs, RecipeMaterial } from "./recipe-material";
 import { scaledRecipe } from "./recipe-scaling";
+import { scrapIssue } from "./recipe-scrap";
 
 type Machine = Asset & { kind: MachineKind };
 type Context = { site: Site; machine: Machine };
@@ -307,7 +308,8 @@ function Qualify({ site, machine, finish, cancel }: Setup) {
   const { source, recipe, uses } = selected;
   const copy = scaledRecipe(source, machine, recipe, uses);
   const invalidPack =
-    copy.filling && fillingIssue(copy, fillingMaterial(site, machine, copy));
+    scrapIssue(copy, machine.kind) ??
+    (copy.filling && fillingIssue(copy, fillingMaterial(site, machine, copy)));
   const kg =
     copy.inputs.every((i) => i.unit.trim().toLowerCase() === "kg") &&
     copy.inputs.length > 0;

@@ -318,6 +318,37 @@ def _containers_per_slot(pack: Fields, material: Fields) -> int:
     return 1
 
 
+def _recipe_scrap(recipe: Fields, kind: Any) -> None:
+    mass = {"startupScrapKg", "changeoverScrapKg"}
+    length = {"startupScrapM", "changeoverScrapM"}
+    keys = recipe.keys() & (mass | length)
+    if not keys:
+        return
+    for key in keys:
+        value = recipe[key]
+        if (
+            type(value) not in (int, float)
+            or not 0 <= value <= 1_000_000
+            or round(value, 2) != value
+        ):
+            raise ValueError("Invalid scrap quantity")
+    if kind in ("film", "tape") and recipe.get("web") and keys <= length:
+        return
+    rows = recipe.get("inputs", [])
+    unit = "kg" if kind == "mixer" else "m"
+    amounts = [row.get("amount") for row in rows if _text(row.get("unit")).strip().lower() == unit]
+    if (
+        not (
+            (kind == "mixer" and keys <= mass and len(amounts) == len(rows))
+            or (kind == "slitter" and keys <= length and len(amounts) == 1)
+        )
+        or not amounts
+        or any(type(n) not in (int, float) or not 0 < n <= sys.float_info.max for n in amounts)
+        or sum(amounts) - sum(recipe[k] for k in keys) <= 1e-8
+    ):
+        raise ValueError("Check recipe scrap and usable quantity")
+
+
 def _filling(
     recipe: Fields, asset: Fields, products: dict[str, Fields], materials: dict[str, Fields]
 ) -> None:
@@ -378,6 +409,7 @@ def _filling(
     kg = 0.0
     for row in recipe["inputs"]:
         kg += row["amount"]
+    kg -= recipe.get("startupScrapKg", 0) + recipe.get("changeoverScrapKg", 0)
     count = kg / pack["quantity"]
     if not math.isfinite(count) or (
         math.ceil(count - sys.float_info.epsilon * count)
@@ -747,7 +779,8 @@ _assets = _list(
         ),
         recipes=_list(
             _object(
-                "bottomPaperId speedMPerMinute productId stepId name",
+                "bottomPaperId speedMPerMinute productId stepId name "
+                "startupScrapM changeoverScrapM startupScrapKg changeoverScrapKg",
                 alsoFor=_list(_object("productId stepId")),
                 web=_object("lengthM widthM minM maxM rolls"),
                 packaging=_object("kind kgPerDrum drumsPerPallet kgPerBox"),
@@ -1298,11 +1331,31 @@ _workflows = _list(
 )
 # A definition can contain subgroups, but only workflow instances carry links.
 _components = _list(_interface)
+
+
+def _creel(value: Any) -> Fields:
+    record = _object("enabled slots operators minutes lead delay delayedStation")(value)
+    if "delay" in record or "delayedStation" in record:
+        station = record.get("delayedStation", 0)
+        delay = record.get("delay", 0)
+        slots = record.get("slots")
+        if (
+            type(slots) is not int
+            or not 1 <= slots <= 100
+            or type(station) is not int
+            or not 0 <= station <= slots
+            or type(delay) is not int
+            or not 0 <= delay <= 10080
+        ):
+            raise ValueError("Invalid creeler delay")
+    return record
+
+
 _support = _object(
     "enabled",
     intake=_object("enabled batchesPerLot labSlots samplers transport notice scheduling feedback"),
     oven=_object("enabled slots operators load unload lead"),
-    creel=_object("enabled slots operators minutes lead"),
+    creel=_creel,
     supply=_object("vehicles travel returnMinutes"),
     rework=_object("enabled daily source frozen order processing firstShift inbound outbound"),
 )
@@ -1779,6 +1832,7 @@ def public_twin(document: Fields) -> Fields:
     for asset in site.get("assets", []):
         for recipe in asset.get("recipes", []):
             _mixing_steps(recipe, asset.get("kind"), materials)
+            _recipe_scrap(recipe, asset.get("kind"))
             if "filling" in recipe:
                 _filling(recipe, asset, by_product, materials)
     for product in site.get("products", []):

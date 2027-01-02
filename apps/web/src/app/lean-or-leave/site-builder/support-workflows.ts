@@ -98,6 +98,15 @@ export function workflowGraph(
       );
       add("load", "Load creel", "activity", min(creel.minutes) + " per load");
       add(
+        "delay",
+        "Creeler delay",
+        "wait",
+        min(creel.delay ?? 0) +
+          (creel.delayedStation
+            ? " · Station " + creel.delayedStation
+            : " · All stations"),
+      );
+      add(
         "supply",
         "Supply tape line",
         "transport",

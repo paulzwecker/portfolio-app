@@ -18,6 +18,7 @@ import { useThemeSync } from "@/components/app/theme-selector";
 import { HorizonSession } from "./horizon-comparison";
 import type { Variable } from "./distribution-catalog";
 import { recipeUseKey } from "./recipe-groups";
+import { scrapFields } from "./recipe-scrap";
 import {
   type ReactNode,
   Activity,
@@ -751,15 +752,16 @@ function Editor({
     } else if (field.assetId) {
       show(3);
       chooseMachine(field.assetId);
-      const filling = previewAsset?.recipes?.find((recipe) =>
+      const changedRecipe = previewAsset?.recipes?.find((recipe) =>
         field.recipes?.some(
           (old) =>
             old.productId === recipe.productId &&
             old.stepId === recipe.stepId &&
-            JSON.stringify(recipe.filling) !== JSON.stringify(old.filling),
+            (JSON.stringify(recipe.filling) !== JSON.stringify(old.filling) ||
+              scrapFields.some((k) => recipe[k] !== old[k])),
         ),
       );
-      if (filling) focusRecipe(recipeUseKey(filling));
+      if (changedRecipe) focusRecipe(recipeUseKey(changedRecipe));
       else if (field.field === "capacity" || field.field === "equipment")
         setEquipmentView("details");
       if (field.field === "cycle") setEquipmentView("procedure");

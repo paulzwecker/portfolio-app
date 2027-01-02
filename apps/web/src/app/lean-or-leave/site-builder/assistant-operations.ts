@@ -1,5 +1,12 @@
+import { namedRecipes } from "./assistant-recipe-names";
 import { matrixFields } from "@/app/api/lean-or-leave/operation-contract";
 import { projectBom } from "./bom";
+import {
+  manualMinutes,
+  scrapFields,
+  scrapIssue,
+  scrapSummary,
+} from "./recipe-scrap";
 import { mixingIssue } from "./mixing-program";
 import { phaseAction, fillingAction, phaseTime } from "./assistant-mixing";
 import { fillingIssue, fillingMaterial, isFillingPhase } from "./resin-filling";
@@ -148,11 +155,16 @@ function editRun(recipe: Recipe, f: Fields) {
     web[k] = numeric(value);
   }
   const result = web ? projectBom(recipe, web) : { ...recipe };
+  for (const field of scrapFields) {
+    const raw = f.get(field);
+    if (raw === undefined) continue;
+    result[field] = numeric(raw);
+  }
   const speed = f.get("webSpeed");
   if (speed === "none") {
-    delete result.speedMPerMinute;
     if (result.uncertainty?.speed)
       throw Error("Clear the speed distribution before switching to minutes.");
+    return manualMinutes(result);
   } else if (speed) result.speedMPerMinute = numeric(speed);
   return result;
 }
@@ -260,7 +272,7 @@ export function editOperation(
     const from = site.assets.find((a) => a.id === resolve(source));
     if (!from || from === machine)
       throw Error("Choose a separate source machine.");
-    const recipe = unique(from.recipes ?? [], label);
+    const recipe = unique(namedRecipes(site, from), label).recipe;
     const transfer = qualifyRecipe(site, machine, from, recipe);
     if (local.some((r) => key(r.name) === key(transfer.recipe.name)))
       throw Error("Choose a unique destination recipe name first.");
@@ -306,7 +318,7 @@ export function editOperation(
       operationId(change),
     ).site;
   }
-  const old = unique(local, label);
+  const old = unique(namedRecipes(site, machine), label).recipe;
   if (f.has("removeRecipe")) {
     const operations = recipeUses(old).map((use) => {
       const product = site.products.find((p) => p.id === use.productId)!;
@@ -364,7 +376,9 @@ export function editOperation(
       throw Error("Choose a material from this plant.");
     return id;
   });
-  const issue = mixingIssue(recipe, machine.kind === "mixer");
+  const issue =
+    scrapIssue(recipe, machine.kind) ??
+    mixingIssue(recipe, machine.kind === "mixer");
   if (issue) throw Error(issue);
   if (recipe.filling) {
     const material = fillingMaterial(site, machine, recipe);
@@ -384,13 +398,12 @@ export function editOperation(
   return replaceAsset(site, machine, updated);
 }
 
-export function recipeContext(asset: Asset) {
-  const recipes = asset.recipes ?? [];
+export function recipeContext(recipes: string[]) {
   if (!recipes.length) return;
   let summary = "Recipes";
-  for (const r of recipes) {
-    if (summary.length + r.name.length > 280) return summary + " …";
-    summary += " · " + r.name;
+  for (const name of recipes) {
+    if (summary.length + name.length > 280) return summary + " …";
+    summary += " · " + name;
   }
   return summary;
 }
@@ -399,6 +412,7 @@ function describe(site: Site, asset: Asset, r?: Recipe) {
   const web = r.web;
   return [
     r.name,
+    scrapSummary(r, asset.kind),
     r.filling && fillingAction(r, fillingMaterial(site, asset, r)),
     ...r.inputs.map(
       (i) =>
@@ -452,7 +466,9 @@ export function operationReview(
   if (f.has("recipe")) {
     const label = f.get("recipe")!;
     const adding = label === "new" || f.has("recipeSource");
-    const before = adding ? undefined : unique(old.recipes ?? [], label);
+    const before = adding
+      ? undefined
+      : unique(namedRecipes(site, old), label).recipe;
     const after = adding
       ? asset.recipes?.at(-1)
       : asset.recipes?.find(
@@ -464,7 +480,9 @@ export function operationReview(
       ?.steps.find((s) => s.id === after?.stepId)?.outputMaterialId;
     const product = next.materials?.find((m) => m.id === output);
     return {
-      before: describe(site, old, before),
+      before:
+        (before && label !== before.name ? label + " · " : "") +
+        describe(site, old, before),
       after: after
         ? describe(next, asset, after) +
           (product ? " · Output " + product.name : "")

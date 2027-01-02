@@ -1,3 +1,4 @@
+import { grossWebMetres } from "./web-scrap";
 import type { BatchRoute } from "./batch-routes";
 import { isProductionPhase, type Site } from "./model";
 import { fillingPack } from "./resin-filling";
@@ -89,15 +90,16 @@ export function rollRate(part: BatchRoute, policy: FilmRollPolicy) {
     (v, p) => v + (isProductionPhase(p) ? 0 : p.minutes),
     0,
   );
-  const minutes = (web.lengthM * 1440) / policy.dailyM - fixed;
+  const gross = grossWebMetres(filmRecipe);
+  const minutes = (gross * 1440) / policy.dailyM - fixed;
   if (minutes < 1 || production.length !== 1) return;
-  const demand = (web.lengthM * 3 * crate) / policy.dailyM;
+  const demand = (gross * 3 * crate) / policy.dailyM;
   return {
     ...part,
     demand,
     filmRecipe: {
       ...filmRecipe,
-      speedMPerMinute: web.lengthM / minutes,
+      speedMPerMinute: gross / minutes,
       phases: phases.map((p) => (isProductionPhase(p) ? { ...p, minutes } : p)),
       inputs: filmRecipe.inputs.map((i) =>
         i.materialId === material.id

@@ -1,3 +1,4 @@
+import { grossWebMetres, scrapKg } from "./web-scrap";
 import { isFillingPhase } from "./resin-filling";
 import { rescaleChecks } from "./mixing-program";
 import {
@@ -20,7 +21,7 @@ export function storedRecipe(asset: Asset, productId: string, stepId: string) {
 // Roll recipes use the web length once, including when both films feed a tape.
 // All handling and cleaning phases remain independent of nominal web speed.
 export function webLength(recipe: Recipe) {
-  if (recipe.web) return recipe.web.lengthM * recipe.web.rolls;
+  if (recipe.web) return grossWebMetres(recipe);
   return recipe.inputs.find((i) => i.unit.trim().toLowerCase() === "m")?.amount;
 }
 
@@ -144,6 +145,9 @@ export function scaledQualifications(before: Site, after: Site): Site {
           const source = before.assets.find((a) => a.id === from);
           const recipe = source && storedRecipe(source, product.id, step.id);
           if (!source || !recipe) continue;
+          const target = after.assets.find((a) => a.id === id);
+          if (target?.kind === "mixer" && scrapKg(recipe) >= target.capacity)
+            continue;
           const rows =
             pending.get(id) ??
             new Map<Recipe, { source: Asset; uses: RecipeUse[] }>();

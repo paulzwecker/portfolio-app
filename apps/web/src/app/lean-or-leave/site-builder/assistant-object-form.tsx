@@ -186,7 +186,11 @@ function Equipment({ form }: { form: Editor }) {
       .normalize("NFC")
       .toLowerCase();
     const recipe = form.asset?.recipes?.find(
-      (r) => r.name.trim().normalize("NFC").toLowerCase() === name,
+      (r, i) =>
+        (values.recipeName ? r.name : (target.recipeLabels?.[i] ?? r.name))
+          .trim()
+          .normalize("NFC")
+          .toLowerCase() === name,
     );
     const output =
       target.recipeOutputs?.[
@@ -213,6 +217,10 @@ function Equipment({ form }: { form: Editor }) {
       minutesPerContainer: "Minutes per container",
       minutesPerSlot: "Minutes per slot",
       webSpeed: "Web speed (m/min)",
+      startupScrapM: "Startup scrap (m)",
+      changeoverScrapM: "Changeover scrap (m)",
+      startupScrapKg: "Startup scrap (kg)",
+      changeoverScrapKg: "Changeover scrap (kg)",
       rollWidth: "Width (m)",
       runLength: "Run length (m)",
       rolls: "Rolls",

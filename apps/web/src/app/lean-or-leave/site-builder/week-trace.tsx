@@ -1,3 +1,4 @@
+import { TapeSupplyView } from "./tape-supply-view";
 import { FilmRunTrace } from "./film-run-panel";
 import { mixDescription } from "./mixing-sequence";
 import { MaterialWaitView } from "./material-wait-view";
@@ -323,6 +324,12 @@ export function WeekTrace({
         run={run}
         lotId={lot.id}
         editModel={edit}
+        expanded
+      />
+      <TapeSupplyView
+        key={"supply" + lot.id}
+        run={run}
+        lotId={lot.id}
         expanded
       />
       {children}

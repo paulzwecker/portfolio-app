@@ -1,3 +1,4 @@
+import { scrapSummary } from "./recipe-scrap";
 import { explicitIntent } from "./assistant-explicit";
 import { phaseAction, phaseTime, fillingAction } from "./assistant-mixing";
 import { targetId } from "./assistant-types";
@@ -68,11 +69,19 @@ function focusRecipes(t: ModelTarget, query: string, bom: boolean) {
         });
       }
       const web = recipe.web;
+      const name = t.recipeLabels?.[i] ?? recipe.name;
+      const scrap = t.equipmentKind && scrapSummary(recipe, t.equipmentKind);
+      if (scrap && /scrap|ausschuss/.test(query))
+        details.unshift({
+          rank: 0,
+          text: scrap,
+          materialId: undefined,
+        });
       return {
-        rank: named(recipe) ? 0 : details[0]?.rank === 0 ? 1 : 2,
+        rank: named({ name }) ? 0 : details[0]?.rank === 0 ? 1 : 2,
         text:
           "Recipe " +
-          recipe.name +
+          name +
           (web
             ? " · " +
               web.lengthM +
@@ -226,7 +235,7 @@ export function focusedTargets(
     );
   const recipe =
     bom ||
-    /recipe|rezept|cycle|zyklus|phase|procedure|arbeitsschritt|web speed|bahngeschwindigkeit|abfüll|füllzeit|filling|per container/.test(
+    /recipe|rezept|cycle|zyklus|phase|procedure|arbeitsschritt|web speed|bahngeschwindigkeit|abfüll|füllzeit|filling|per container|ausschuss|scrap/.test(
       text,
     );
   const map =
@@ -326,7 +335,12 @@ export function focusedTargets(
     ) {
       // A named recipe may be the only reference to equipment on another page.
       for (const row of equipment)
-        if (row.recipes?.some((r) => query.includes(words(r.name)))) add(row);
+        if (
+          row.recipes?.some((r, i) =>
+            query.includes(words(row.recipeLabels?.[i] ?? r.name)),
+          )
+        )
+          add(row);
     }
     for (const t of result.values())
       if (t.field === "equipment" && !t.create)

@@ -56,6 +56,8 @@ export const workflowFields = {
     operators: count("Creel crew size"),
     minutes: field("Loading per creel", 1),
     lead: field("Lead time before tape order"),
+    delay: field("Delay per creel"),
+    delayedStation: field("Delayed station (0 for all)", 0, 100, ""),
   },
   supply: {
     vehicles: count("Staging vehicles"),
@@ -83,6 +85,16 @@ export const workflowFields = {
 
 export const workflowSettingId = (group?: PlantWorkflow, key = "enabled") =>
   group ? "workflow:" + group + ":" + key : "workflow:enabled";
+
+// Keep the affected station in range when the number of stations changes.
+export function workflowBounds(settings: SupportSettings, id: string) {
+  const { min, max } = workflowSettings.get(id)!;
+  if (id === workflowSettingId("creel", "delayedStation"))
+    return { min, max: settings.creel.slots };
+  if (id === workflowSettingId("creel", "slots"))
+    return { min: Math.max(min, settings.creel.delayedStation ?? 0), max };
+  return { min, max };
+}
 
 type Setting = WorkflowField & { group?: PlantWorkflow; key: string };
 export const workflowSettings = new Map<string, Setting>([

@@ -5,6 +5,7 @@ import {
 } from "@/app/api/lean-or-leave/assistant-contract";
 import { previewReply } from "./assistant-local";
 import { assistantTargets, applyAssistant } from "./assistant-model";
+import { resolveRequest } from "./assistant-resolution";
 import {
   sharedTargets,
   acceptChanges,
@@ -40,7 +41,7 @@ describe("Plant workflow coverage in chat and editor", () => {
       ),
     ];
     const rows = catalog(site);
-    expect(ids).toHaveLength(32);
+    expect(ids).toHaveLength(34);
     expect(
       rows
         .filter((t) => t.field === "workflow")
@@ -76,7 +77,9 @@ describe("Plant workflow coverage in chat and editor", () => {
       const row = targets.find((t) => t.id === id)!;
       const valid =
         row.current === (spec.choices?.[spec.min] ?? String(spec.min))
-          ? spec.max
+          ? id === "workflow:creel:delayedStation"
+            ? site.support!.creel.slots
+            : spec.max
           : spec.min;
       const shown = spec.choices?.[valid] ?? String(valid);
       const message =
@@ -123,6 +126,53 @@ describe("Plant workflow coverage in chat and editor", () => {
       expect(JSON.stringify(site)).toEqual(snapshot);
     },
   );
+  it("rejects a missing station and reviews the linked capacity and delay together", () => {
+    const site = werkSite();
+    const delay = change("workflow:creel:delay", 90);
+    const station = change("workflow:creel:delayedStation", 3);
+    const slots = change("workflow:creel:slots", 3);
+    expect(() => applyAssistant(site, [station])).toThrow(/workflow settings/);
+    const draft = previewChanges(site, catalog(site), [delay, station, slots]);
+    const next = acceptChanges(site, draft);
+    expect(next.support?.creel).toMatchObject({
+      slots: 3,
+      delayedStation: 3,
+      delay: 90,
+    });
+    expect(() =>
+      applyAssistant(next, [change("workflow:creel:slots", 2)]),
+    ).toThrow(/workflow settings/);
+    expect(() =>
+      acceptChanges(next, previewChanges(site, catalog(site), [delay])),
+    ).toThrow(/plant changed/);
+  });
+  it("reviews a station-specific request and rejects incorrect station and timing values", () => {
+    const site = werkSite();
+    const targets = catalog(site);
+    const request = (text: string) => resolveRequest(site, targets, text);
+    for (const text of [
+      "Setze die Verzögerung an Creeler 1 auf 90 Minuten.",
+      "Set the delay at creeler 1 to 90 min",
+    ]) {
+      const result = request(text);
+      if (result?.kind !== "review") throw Error("Missing proposal");
+      const draft = previewChanges(site, targets, result.proposal.changes);
+      expect(draft).toHaveLength(2);
+      expect(site.support!.creel.delay).toBe(0);
+      expect(acceptChanges(site, draft).support?.creel).toEqual({
+        ...site.support!.creel,
+        delayedStation: 1,
+        delay: 90,
+      });
+    }
+    for (const text of [
+      "Setze die Verzögerung an Creeler 0 auf 90 Minuten",
+      "Setze die Verzögerung an Creeler 3 auf 90 Minuten",
+      "Setze die Verzögerung an Creeler 1 auf 10081 Minuten",
+      "Setze die Verzögerung an Creeler 1 auf 10 Minuten?",
+    ])
+      expect(request(text)?.kind).not.toBe("review");
+  });
   it("applies plant settings to weekly work after approval and preserves product overrides", () => {
     const { site, plan, options } = baselineV7Study();
     plan.orders = plan.orders.slice(0, 1);

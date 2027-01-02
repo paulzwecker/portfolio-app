@@ -13,6 +13,16 @@ Nach jedem erreichten Meilenstein, auch einem Teilschritt wie V21.1, einen datie
 5. **Konsequenz.** Festhalten, was wir vorziehen, beibehalten oder verschieben und warum. Die Roadmap mit dem nächsten beobachtbaren Abnahmetest aktualisieren. Ausstehende Rückmeldungen offenlassen.
 6. **Bedienbarkeit je Zwischenschritt.** Den ersten sinnvollen Klick, die Übersichtlichkeit der betroffenen Ansichten und den Weg zurück bei einem Fehler beurteilen. Auf Desktop und Smartphone mit geschlossenem und offenem Assistenten prüfen, ob Beschriftungen, Einheiten, Status und Vorschau verständlich und die benötigten Aktionen erreichbar sind. Beobachtungen aus einer Nutzerprobe separat festhalten.
 
+## V22.23 · Filmversorgung und Ausschuss
+
+**2. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Die [Gegenprobe an T2](V22-PROZESSMODELLE.md#v2223--filmversorgung-und-ausschuss) macht aus drei Ankunftszeiten eine überprüfbare Startentscheidung. Ein einzelner fehlender Unterfilm kann die Linie trotz vorhandener Oberfilme und Fasern anhalten.
+
+- **Manuell.** In „Processes“ den Werksprozess „Creeling“ wählen und Station 1 um 90 Minuten verzögern. In „Equipment“ bei F1 und T1 je 20 m Anfahrverlust und 10 m Endverlust eintragen. Im Browser blieben beide Werte nach Speichern und Wiederöffnen erhalten.
+- **Mit Assistenz.** Die deutsche Eingabe zum Creeler erzeugt zwei zusammengehörige Änderungen. Die Übernahme ergibt denselben Ablauf wie die manuelle Einstellung. Beim Rezept lässt sich der vorgeschlagene Endverlust vor der Annahme von 15 auf 10 m korrigieren. Für gleichnamige Rezepte hilft die sichtbare Produktbezeichnung. Die Tests verwenden den lokalen Assistenten und isolierte Daten. Der externe Modelldienst war nicht Teil der Prüfung.
+- **Bedienung.** Auf Desktop und Smartphone führen „Compare simulated week“ und „Tape supply“ zum gewählten Lauf und „Explain supply“ zur Erklärung. Der Assistent lässt sich für mehr Platz einklappen. Änderungen im Vorschlag beeinflussen den Entwurf erst nach Annahme. Der Browservergleich umfasst die [Rezepte](../../apps/web/e2e/plant-recipe-scrap.spec.ts), [Creeler](../../apps/web/e2e/plant-creeler.spec.ts) und [Versorgung](../../apps/web/e2e/plant-tape-supply.spec.ts).
+- **Plausibilität.** Zwei vollständige, freigegebene Sätze ergeben beim ersten Abruf zwei verfügbare Sätze und beim zweiten noch einen. Beide Läufe können dieselbe Faserlieferung nutzen. Auf T2 reichen mit 50 m Verlust je Lauf erst 1.050 m pro Filmseite für zwei Rollen à 500 m.
+- **Reife und Entscheidung.** Bewertungen unverändert. Die Testdaten belegen die Abhängigkeiten und Mengenrechnung. Reale Verlustmengen und der Übergang vom kurzen Halt zum erneuten Anfahren bleiben mit einer Fachkraft zu prüfen.
+
 ## V22.22 · Warum wartet der Mischer?
 
 **2. Januar 2027 · [Entwicklungszweig #200](https://github.com/paulzwecker/portfolio-app/pull/200).** Die [Abdeckungsprüfung](V22-PROZESSMODELLE.md#v2222--warum-wartet-der-mischer) verknüpft Auftrag, tatsächliche Materialreservierung, Freigabe und ausführende Rolle. Zuvor sah die Fachkraft in allen drei Varianten nur den allgemeinen Wartegrund. Der Einzeltest und die Wochenplanung stimmen bei gleichem Zeitursprung überein.

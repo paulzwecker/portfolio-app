@@ -87,3 +87,9 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   }
 }
+
+@container (max-width: 290px) {
+  .sbb-scrap .sbi-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

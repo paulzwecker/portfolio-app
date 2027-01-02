@@ -142,6 +142,7 @@
       "minutesPerSlot": "2"
     },
     { "recipe": "Blend", "removeFilling": "yes" },
+    { "recipe": "Blend", "startupScrapKg": "1.25", "changeoverScrapKg": "2" },
     {
       "changeFrom": "H1",
       "changeTo": "H2",
@@ -155,6 +156,8 @@
     {
       "recipe": "Film",
       "webSpeed": "12",
+      "startupScrapM": "25.5",
+      "changeoverScrapM": "10",
       "bottomPaper": "material:paper",
       "ingredient": "material:base",
       "amount": "25",

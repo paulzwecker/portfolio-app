@@ -8,6 +8,8 @@ import type {
 import type { FilmFeed } from "./film-reuse";
 import { fibreId } from "./changeovers";
 import { stopped } from "./week-isolation";
+import { grossWebMetres } from "./web-scrap";
+import type { WebReference } from "./model";
 
 export type ReleasedFilm = {
   lot: WeekLot;
@@ -90,30 +92,14 @@ export class FilmPool {
 
 export function tapeBalance(pair: FilmPair, creelAt: number): TapeRun {
   const { slot, route } = pair[0];
-  const recipe = route.tapeRecipe;
-  const { rolls, lengthM } = recipe.web!;
-  const amount = (id: string) =>
-    recipe.inputs.find((i) => i.materialId === id)!.amount;
   const stock = ({ run, returned }: ReleasedFilm) =>
     run.roll!.lengthM +
     (returned && !returned.use.replacesFilm ? returned.use.metres : 0);
-  return {
-    id: slot,
-    parents: pair.map((i) => i.row.id),
-    rolls,
-    lengthM,
-    upperStockM: stock(pair[0]),
-    lowerStockM: stock(pair[1]),
-    upperM: amount(route.upperMaterial.id),
-    lowerM: amount(route.lowerMaterial.id),
-    fibreM: fibreId(recipe) ? rolls * lengthM : 0,
-    fibreKg: recipe.inputs.find((i) => i.unit.trim().toLowerCase() === "kg")
-      ?.amount,
-    fibreUsedKg: 0,
-    upperUsedM: 0,
-    lowerUsedM: 0,
-    fibreUsedM: 0,
-    readyAt: Math.max(
+  return tapeRecipeBalance(
+    route,
+    slot,
+    pair.map((i) => i.row.id),
+    Math.max(
       ...pair.flatMap(({ row, returned }) => [
         row.available!,
         row.release!,
@@ -121,6 +107,56 @@ export function tapeBalance(pair: FilmPair, creelAt: number): TapeRun {
         returned?.row.release ?? 0,
       ]),
     ),
+    creelAt,
+    stock(pair[0]),
+    stock(pair[1]),
+  );
+}
+
+function filmStock({ lengthM, rolls }: WebReference) {
+  return lengthM * rolls;
+}
+
+// Each side supplies only its released, usable length. The tape BOM already
+// includes the extra film and fibre for both ends of this continuous run.
+export function tapeRecipeBalance(
+  route: WeekRoute,
+  id: string,
+  parents: string[],
+  readyAt: number,
+  creelAt: number,
+  upperStockM = filmStock(route.upper.filmRecipe.web!),
+  lowerStockM = filmStock(route.lower.filmRecipe.web!),
+): TapeRun {
+  const recipe = route.tapeRecipe;
+  const { rolls, lengthM } = recipe.web!;
+  const amount = (id: string) =>
+    recipe.inputs.find((i) => i.materialId === id)!.amount;
+  return {
+    id,
+    parents,
+    rolls,
+    lengthM,
+    ...(recipe.startupScrapM && {
+      startupTargetM: recipe.startupScrapM,
+      startupScrapM: 0,
+    }),
+    ...(recipe.changeoverScrapM && {
+      changeoverTargetM: recipe.changeoverScrapM,
+      changeoverScrapM: 0,
+    }),
+    upperStockM,
+    lowerStockM,
+    upperM: amount(route.upperMaterial.id),
+    lowerM: amount(route.lowerMaterial.id),
+    fibreM: fibreId(recipe) ? grossWebMetres(recipe) : 0,
+    fibreKg: recipe.inputs.find((i) => i.unit.trim().toLowerCase() === "kg")
+      ?.amount,
+    fibreUsedKg: 0,
+    upperUsedM: 0,
+    lowerUsedM: 0,
+    fibreUsedM: 0,
+    readyAt,
     creelAt,
     changes: 0,
     changeMinutes: 0,

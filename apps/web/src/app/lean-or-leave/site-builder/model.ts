@@ -167,6 +167,11 @@ export type Recipe = {
   bottomPaperId?: string;
   alsoFor?: RecipeUse[];
   web?: WebReference;
+  // Fixed losses before and after the usable output of a production run.
+  startupScrapM?: number;
+  changeoverScrapM?: number;
+  startupScrapKg?: number;
+  changeoverScrapKg?: number;
   speedMPerMinute?: number;
   packaging?: Packaging;
   // The chosen output pack lives in Materials. Omission follows its default.

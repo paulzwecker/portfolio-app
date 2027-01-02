@@ -4,6 +4,13 @@ import { Copy, RotateCcw } from "lucide-react";
 import { FieldPreview, PreviewContext } from "./assistant-preview";
 import { targetId } from "./assistant-model";
 import { mixerCycle } from "./recipe-scaling";
+import {
+  manualMinutes,
+  scrapFields,
+  scrapIssue,
+  scrapMinutes,
+} from "./recipe-scrap";
+import { scrapKg } from "./web-scrap";
 import { mixingIssue } from "./mixing-program";
 import { BomEditor } from "./bom-editor";
 import { withBom } from "./bom";
@@ -67,23 +74,31 @@ export function RecipeEditor({
   const { product, step, recipe } = current;
   const recipes = asset.recipes ?? [];
   const output = recipe && fillingMaterial(site, asset, recipe);
+  const pending =
+    recipe &&
+    marks.find(
+      ({ target }) =>
+        target.field === "equipment" && target.assetId === asset.id,
+    );
+  const updated =
+    recipe &&
+    pending?.previewAsset?.recipes?.find(
+      (r) => r.productId === recipe.productId && r.stepId === recipe.stepId,
+    );
+  const scrapPreview =
+    recipe && updated && scrapFields.some((k) => updated[k] !== recipe[k]);
   const proposal =
     recipe &&
-    asset.kind === "mixer" &&
-    marks.find(({ target, previewAsset }) => {
-      if (target.field !== "equipment" || target.assetId !== asset.id)
-        return false;
-      const updated = previewAsset?.recipes?.find(
-        (r) => r.productId === recipe.productId && r.stepId === recipe.stepId,
-      );
-      return (
-        updated &&
-        JSON.stringify(updated.filling) !== JSON.stringify(recipe.filling)
-      );
-    });
+    updated &&
+    (scrapPreview ||
+      JSON.stringify(updated.filling) !== JSON.stringify(recipe.filling))
+      ? pending
+      : undefined;
   const save = (next: Recipe, material?: Material) => {
     const message =
-      mixingIssue(next, asset.kind === "mixer") ?? fillingIssue(next, output);
+      scrapIssue(next, asset.kind) ??
+      mixingIssue(next, asset.kind === "mixer") ??
+      fillingIssue(next, output);
     if (message) return warn({ recipe, message });
     warn(undefined);
     onChange(
@@ -107,8 +122,9 @@ export function RecipeEditor({
     phases: template.phases,
   };
   const batch = mixerProjection(localStep, [asset]);
+  const fillKg = batch ? batch.baseline - scrapKg(template) : undefined;
   const filling =
-    output && batch ? fillingPlan(template, output, batch.baseline) : undefined;
+    output && fillKg ? fillingPlan(template, output, fillKg) : undefined;
   const addInput = (material: Material) => {
     const row = inputFromMaterial(material);
     const input = template.web
@@ -194,9 +210,12 @@ export function RecipeEditor({
           )}
           <RecipeTabs
             key={asset.id + current.key}
-            initial={proposal ? "filling" : initialTab}
+            initial={scrapPreview ? "bom" : proposal ? "filling" : initialTab}
             bom={
               <>
+                {scrapPreview && proposal && (
+                  <FieldPreview id={proposal.review.id} />
+                )}
                 {modern && asset.kind === "film" && (
                   <label className="sbi-field">
                     Release paper for the bottom film
@@ -289,7 +308,7 @@ export function RecipeEditor({
                           />
                           <p>
                             {qty(length)} m per{" "}
-                            {recipe.web ? "Reference run" : "Roll"} ·{" "}
+                            {recipe.web ? "reference run (gross)" : "roll"} ·{" "}
                             {qty(length / recipe.speedMPerMinute)} min of
                             production.
                             {!recipe.web &&
@@ -300,8 +319,7 @@ export function RecipeEditor({
                             className="sbi-add"
                             onClick={() =>
                               save({
-                                ...template,
-                                speedMPerMinute: undefined,
+                                ...manualMinutes(template),
                                 uncertainty: undefined,
                               })
                             }
@@ -310,20 +328,29 @@ export function RecipeEditor({
                           </button>
                         </>
                       ) : (
-                        <button
-                          type="button"
-                          className="sbi-add"
-                          onClick={() =>
-                            save(
-                              timedRecipe({
-                                ...template,
-                                speedMPerMinute: asset.capacity,
-                              }),
-                            )
-                          }
-                        >
-                          Calculate from web speed
-                        </button>
+                        <>
+                          {!!scrapMinutes(template) && (
+                            <p>
+                              Enter production minutes for the usable length.
+                              The run adds {qty(scrapMinutes(template))} min for
+                              scrap.
+                            </p>
+                          )}
+                          <button
+                            type="button"
+                            className="sbi-add"
+                            onClick={() =>
+                              save(
+                                timedRecipe({
+                                  ...template,
+                                  speedMPerMinute: asset.capacity,
+                                }),
+                              )
+                            }
+                          >
+                            Calculate from web speed
+                          </button>
+                        </>
                       )}
                     </div>
                   )}
@@ -366,10 +393,12 @@ export function RecipeEditor({
             filling={
               asset.kind === "mixer" && (
                 <>
-                  {proposal && <FieldPreview id={proposal.review.id} />}
+                  {proposal && !scrapPreview && (
+                    <FieldPreview id={proposal.review.id} />
+                  )}
                   <FillingEditor
                     key={"packing-" + asset.id + current.key}
-                    kg={batch?.baseline}
+                    kg={fillKg}
                     material={output}
                     recipe={recipe}
                     plan={filling}

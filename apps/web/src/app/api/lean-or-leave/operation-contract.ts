@@ -29,6 +29,10 @@ export const recipeFields = [
   "phase",
   ...phaseFields,
   "webSpeed",
+  "startupScrapM",
+  "changeoverScrapM",
+  "startupScrapKg",
+  "changeoverScrapKg",
   "runLength",
   "rollWidth",
   "rolls",
@@ -184,6 +188,10 @@ export function checkOperation(f: Map<string, string>, creating: boolean) {
     ["minutesPerContainer", 1, 10080, true],
     ["minutesPerSlot", 0, 10080, true],
     ["webSpeed", 0.01, 10000, false],
+    ["startupScrapM", 0, 1e6, false],
+    ["changeoverScrapM", 0, 1e6, false],
+    ["startupScrapKg", 0, 1e6, false],
+    ["changeoverScrapKg", 0, 1e6, false],
     ["rolls", 1, 1000, true],
     ["runLength", 0.01, 1e6, false],
     ["rollWidth", 0.01, 1e6, false],
@@ -204,6 +212,8 @@ export function checkOperation(f: Map<string, string>, creating: boolean) {
       ? raw.split(";")
       : [raw]) {
       const value = Number(part.trim().replace(",", "."));
+      if (key.includes("Scrap"))
+        require(Math.round(value * 100) / 100 === value);
       require(
         /^\d+(?:[.,]\d+)?$/.test(part.trim()) &&
           value >= min &&

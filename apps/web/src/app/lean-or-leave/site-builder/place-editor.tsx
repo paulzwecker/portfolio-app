@@ -1,3 +1,4 @@
+import { scrapKg } from "./web-scrap";
 import { handoffs, sourceAsset, sourceScope } from "./storage-uses";
 import { StorageHelp } from "./storage-help";
 import { ArrowUpRight, Boxes, MapPin } from "lucide-react";
@@ -60,8 +61,10 @@ function packedBatches(
       )
     )
       return [];
-    const kg = mass(recipe.inputs, mixer.capacity);
-    if (!kg || kg > mixer.capacity) return [];
+    const gross = mass(recipe.inputs, mixer.capacity);
+    if (!gross || gross > mixer.capacity) return [];
+    const kg = gross - scrapKg(recipe);
+    if (kg <= 0) return [];
     const filling = fillingPlan(recipe, material, kg);
     if (recipe.filling && !filling) return [];
     const packed = packBatch(

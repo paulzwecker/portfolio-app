@@ -1,3 +1,4 @@
+import { scrapMetres } from "./web-scrap";
 import { changeTime, paperRolls, type LastRun } from "./changeover-time";
 import { runOrderId } from "./event-draws";
 import { routeForOrder } from "./commitment";
@@ -186,9 +187,13 @@ export function bookingDuration(
 ) {
   const duration = nominalDuration(recipe, assetId, options ?? {});
   if (step.endsWith("-S")) return duration + slitterDelay(options);
-  return step.startsWith("T") && order.filmCampaign
+  return step.startsWith("T") && (order.filmCampaign || scrapMetres(recipe))
     ? duration +
-        nominalTapeExtra(recipe, duration, order.filmCampaign.rollChangeMinutes)
+        nominalTapeExtra(
+          recipe,
+          duration,
+          order.filmCampaign?.rollChangeMinutes ?? 0,
+        )
     : duration;
 }
 

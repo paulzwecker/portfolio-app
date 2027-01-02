@@ -1,3 +1,4 @@
+import { productionRecipe, scrapKg } from "./web-scrap";
 import { fillingPlan, fillingPack, fillingIssue } from "./resin-filling";
 import { mixingIssue } from "./mixing-program";
 import { eligibleSlots, roomForMaterial } from "./storage-layout";
@@ -233,16 +234,23 @@ export function batchRoutes(
         );
         continue;
       }
-      const kg = mass(mixRecipe.inputs, mixer.capacity);
-      if (!kg) {
+      const inputKg = mass(mixRecipe.inputs, mixer.capacity);
+      if (!inputKg) {
         issues.add(
           `For “${mixRecipe.name}”, enter all recipe quantities in kg.`,
         );
         continue;
       }
-      if (kg > mixer.capacity) {
+      if (inputKg > mixer.capacity) {
         issues.add(
           `“${mixRecipe.name}” exceeds the usable capacity of ${mixer.name}. Adjust the recipe or usable capacity.`,
+        );
+        continue;
+      }
+      const kg = inputKg - scrapKg(mixRecipe);
+      if (!(kg > 0)) {
+        issues.add(
+          "Mixer scrap must leave a usable batch on " + mixer.name + ".",
         );
         continue;
       }
@@ -316,7 +324,9 @@ export function batchRoutes(
         continue;
       }
       const film = line.to;
-      const filmRecipe = filmPaper(site, filmStep, recipe(film, filmStep));
+      const filmRecipe = productionRecipe(
+        filmPaper(site, filmStep, recipe(film, filmStep)),
+      );
       if (!hasPhases(filmRecipe)) {
         issues.add(
           `For “${filmRecipe.name}”, add at least one phase with a positive duration.`,

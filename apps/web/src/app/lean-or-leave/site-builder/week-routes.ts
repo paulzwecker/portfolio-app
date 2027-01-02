@@ -1,3 +1,10 @@
+import { validTapeProduction } from "./tape-progress";
+import {
+  fittingRolls,
+  productionRecipe,
+  resizeProduction,
+  scrapMetres,
+} from "./web-scrap";
 import { trayKg } from "./film-rolls";
 import { coatingIndex } from "./week-coating";
 import { mixingIssue } from "./mixing-program";
@@ -147,7 +154,10 @@ function resolveFilmPair(
   if (pair[0].filmStep.bottom) pair.reverse();
   const [upper, lower] = pair;
   for (const side of pair)
-    if (coatingIndex(side.filmRecipe.phases) < 0) {
+    if (
+      coatingIndex(side.filmRecipe.phases) < 0 ||
+      (scrapMetres(side.filmRecipe) && !validTapeProduction(side.filmRecipe))
+    ) {
       problem(
         "Add a Production phase for " +
           side.filmRecipe.name +
@@ -168,7 +178,7 @@ function resolveFilmPair(
   }
   // Each film has to fit a single batch (checked by batchRoutes). The
   // order decides whether its two films have to fit the same batch.
-  const tapeRecipe = recipe(tape, product, tapeStep);
+  let tapeRecipe = recipe(tape, product, tapeStep);
   if (
     !tapeRecipe ||
     !tapeRecipe.inputs.some(
@@ -191,6 +201,48 @@ function resolveFilmPair(
         ".",
     );
     return;
+  }
+  let needsOrderLength = false;
+  if (scrapMetres(tapeRecipe)) {
+    if (!validTapeProduction(tapeRecipe)) {
+      problem("Define one Production phase for the tape scrap calculation.");
+      return;
+    }
+    if (!tapeRecipe.web || !upper.filmRecipe.web || !lower.filmRecipe.web) {
+      problem(
+        "Define web dimensions for both films and tape before adding scrap.",
+      );
+      return;
+    }
+    const available = upper.filmRecipe.web.lengthM * upper.filmRecipe.web.rolls;
+    const { web } = tapeRecipe;
+    const projected = productionRecipe(tapeRecipe);
+    const ids = projected.inputs
+      .filter((i) => metres(i.unit))
+      .map((i) => i.materialId!);
+    const rolls = Math.min(
+      web.rolls,
+      fittingRolls(projected, ids, available, web.lengthM),
+    );
+    if (rolls < 1) {
+      // The reference length can be too short even though a longer film
+      // or shorter master roll within the order limits works.
+      const maxFilm = Math.min(
+        upper.filmRecipe.web.maxM,
+        lower.filmRecipe.web.maxM,
+      );
+      if (fittingRolls(projected, ids, maxFilm, web.minM) < 1) {
+        problem(
+          "Allow enough top and bottom film for a complete tape roll including startup and changeover scrap.",
+        );
+        return;
+      }
+      needsOrderLength = true;
+    }
+    tapeRecipe =
+      rolls === web.rolls
+        ? projected
+        : resizeProduction(projected, { ...web, rolls: Math.max(1, rolls) });
   }
   const films = bindings(
     tapeRecipe,
@@ -227,7 +279,7 @@ function resolveFilmPair(
       )!.amount;
       return (
         web &&
-        (demand > web.lengthM * web.rolls + 1e-8 ||
+        ((!needsOrderLength && demand > web.lengthM * web.rolls + 1e-8) ||
           (tapeRecipe.web && tapeRecipe.web.widthM > web.widthM + 1e-8))
       );
     })

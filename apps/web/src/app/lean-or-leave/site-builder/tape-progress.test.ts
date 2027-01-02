@@ -4,7 +4,11 @@ import { speedKey } from "./distribution-keys";
 import { bindDraws } from "./event-draws";
 import type { Recipe } from "./model";
 import { defaultShiftPolicy } from "./shift-policy";
-import { nominalTapeExtra, validTapeProduction } from "./tape-progress";
+import {
+  nominalTapeExtra,
+  tapeExposure,
+  validTapeProduction,
+} from "./tape-progress";
 import { WeekCalendar } from "./week-calendar";
 import { standardWeek } from "./week-defaults";
 import { simulateWeek } from "./week-engine";
@@ -20,6 +24,8 @@ function fixture({
   speed = 0,
   rolls = 2,
   breakAt = 0,
+  startup = 0,
+  tail = 0,
 } = {}) {
   const site = legacyCampus();
   const options = {
@@ -63,6 +69,8 @@ function fixture({
     stepId: "tape",
     name: "Tape",
     inputs: [],
+    startupScrapM: startup,
+    changeoverScrapM: tail,
     speedMPerMinute: (rolls * 500) / 40,
     web: { lengthM: 500, rolls, widthM: 1, minM: 400, maxM: 1000 },
     phases: [
@@ -85,6 +93,8 @@ function fixture({
     parents: ["A-1-O1", "A-1-U1"],
     rolls,
     lengthM: 500,
+    startupTargetM: startup,
+    changeoverTargetM: tail,
     upperM: 1000,
     lowerM: 1020,
     fibreM: 990,
@@ -100,6 +110,7 @@ function fixture({
     changes: 0,
     changeMinutes: 0,
   };
+  const tails: number[] = [];
   const calendar = new WeekCalendar(site, options, result, 1, end);
   calendar.enqueue({
     machine,
@@ -115,8 +126,14 @@ function fixture({
       wound: (index, at) => {
         expect(calendar.now).toBe(at);
         expect(index).toBe(run.wound.length + 1);
-        expect(run.upperUsedM).toBeCloseTo((index * run.upperM) / rolls, 8);
+        const fraction =
+          (startup + index * 500) / (startup + rolls * 500 + tail);
+        expect(run.upperUsedM).toBeCloseTo(fraction * run.upperM, 8);
         run.wound.push(at);
+      },
+      tailComplete: (at) => {
+        expect(calendar.now).toBe(at);
+        tails.push(at);
       },
     },
     begin: () => {
@@ -126,10 +143,131 @@ function fixture({
       run.finished = calendar.now;
     },
   });
-  return { calendar, run, result, recipe, lot, machine };
+  return { calendar, run, result, recipe, lot, machine, tails };
 }
 
 describe("Continuous tape progress", () => {
+  it("uses the winding edge for remnant outtime and overlaps slitting with trailing scrap", () => {
+    const { recipe } = fixture({ startup: 150, tail: 100 });
+    // Setup through minute 5, usable rolls at 26 and 42, then tail until
+    // minute 45. Changes between rolls are accounted for separately.
+    expect(tapeExposure(recipe, 10)(1)).toBe(36);
+    expect(tapeExposure(recipe, 10)(2)).toBe(52);
+    expect(tapeExposure(recipe, 1)(2)).toBe(45);
+  });
+  it("uses each end once, finishes good winding before the tail and preserves both sides' BOM ratios", () => {
+    const { calendar, run, result, tails } = fixture({
+      startup: 150,
+      tail: 100,
+    });
+    Object.assign(run, {
+      upperM: 1250,
+      lowerM: 1500,
+      fibreM: 1250,
+      fibreKg: 50,
+    });
+    calendar.at(8, () => {});
+    calendar.at(47, () => {});
+    calendar.run();
+    expect(run).toMatchObject({
+      startupScrapM: 150,
+      changeoverScrapM: 100,
+      upperUsedM: 1250,
+      lowerUsedM: 1500,
+      fibreUsedM: 1250,
+      fibreUsedKg: 50,
+      wound: [26, 45],
+      finished: 53,
+      changes: 1,
+      changeMinutes: 3,
+      draws: [
+        {
+          start: 5,
+          end: 10,
+          metres: 0,
+          startupScrapM: 150,
+          upperM: 150,
+          lowerM: 180,
+          fibreKg: 6,
+        },
+        {
+          start: 10,
+          end: 26,
+          metres: 500,
+          upperM: 500,
+          lowerM: 600,
+          fibreKg: 20,
+        },
+        {
+          start: 29,
+          end: 45,
+          metres: 500,
+          upperM: 500,
+          lowerM: 600,
+          fibreKg: 20,
+        },
+        {
+          start: 45,
+          end: 48,
+          metres: 0,
+          changeoverScrapM: 100,
+          upperM: 100,
+          lowerM: 120,
+          fibreKg: 4,
+        },
+      ],
+    });
+    expect(tails).toEqual([48]);
+    expect(result.setup).toBe(3);
+  });
+  it("continues startup after an outage and records only material actually drawn from the tail", () => {
+    const { calendar, run, tails } = fixture({
+      startup: 125,
+      tail: 125,
+      outageStart: 7,
+      outageMinutes: 10,
+      end: 56,
+    });
+    run.upperM = 1250;
+    calendar.at(13, () => {
+      expect(run.startupScrapM).toBe(62.5);
+      expect(run.upperUsedM).toBe(62.5);
+      expect(run.wound).toEqual([]);
+    });
+    calendar.run();
+    expect(run).toMatchObject({
+      wound: [35, 54],
+      startupScrapM: 125,
+      changeoverScrapM: 62.5,
+      upperUsedM: 1187.5,
+    });
+    expect(run.draws.at(-1)).toMatchObject({
+      start: 54,
+      end: 56,
+      metres: 0,
+      changeoverScrapM: 62.5,
+    });
+    expect(tails).toEqual([]);
+    expect(run.finished).toBeUndefined();
+  });
+  it("reserves edges for short scrap segments even on one very fast roll", () => {
+    const { calendar, run, recipe, machine, tails } = fixture({
+      rolls: 1,
+      startup: 0.1,
+      tail: 0.1,
+    });
+    recipe.phases[1].minutes = 0.1;
+    expect(nominalTapeExtra(recipe, 10.1)).toBe(2);
+    expect(calendar.machineReadyAt(machine)).toBe(13);
+    calendar.run();
+    expect(run).toMatchObject({
+      wound: [7],
+      finished: 13,
+      startupScrapM: 0.1,
+      changeoverScrapM: 0.1,
+    });
+    expect(tails).toEqual([8]);
+  });
   it("draws film and fibre during winding only, with a timed handoff before the next roll and routine cleaning", () => {
     const { calendar, run, result, machine } = fixture();
     expect(calendar.machineReadyAt(machine)).toBe(53);

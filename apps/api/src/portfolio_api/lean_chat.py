@@ -1096,13 +1096,14 @@ _WORKFLOW_LIMITS = {
         for group, fields in {
             "intake": ("transport", "notice", "scheduling", "feedback"),
             "oven": ("load", "unload", "lead"),
-            "creel": ("lead",),
+            "creel": ("lead", "delay"),
             "supply": ("travel", "returnMinutes"),
             "rework": ("order", "inbound", "outbound"),
         }.items()
         for field in fields
     },
     "workflow:creel:minutes": (1, 10080),
+    "workflow:creel:delayedStation": (0, 100),
     "workflow:rework:processing": (1, 480),
     "workflow:rework:daily": (0, 24),
     "workflow:rework:frozen": (0, 100),
@@ -2195,7 +2196,14 @@ recipe and recipeSource (equipment target) to qualify and scale for the destinat
 For an existing recipe use recipeName to rename, ingredient and amount for a BOM
 line (total per run, optional basis m, m2 or roll for web recipes), bottomPaper
 (material target or none), runLength, rollWidth, minLength, maxLength in m, rolls,
-webSpeed (m/min or none). Use phase=<exact name or new>, phaseName, phaseMinutes,
+webSpeed (m/min or none). For an existing film or tape recipe with a reference
+run, use startupScrapM and/or changeoverScrapM (0 to 1000000 m, max 2 decimals)
+for discarded web before the first and after the last usable metre respectively.
+Both apply once per run. Keep net roll lengths and net BOM rates unchanged.
+For a slitter use the same metre fields deducted per incoming master roll.
+For a mixer use startupScrapKg and/or changeoverScrapKg (kg, same limits),
+deducted from the fixed batch before filling. Keep positive usable output.
+Use phase=<exact name or new>, phaseName, phaseMinutes,
 phaseMode automatic/manual/continuous, phasePeople and optional phasePosition
 (1-based final sequence) for procedure changes. For a manual or continuous
 mixer phase use phaseCharge=<one material target> for its full BOM quantity.

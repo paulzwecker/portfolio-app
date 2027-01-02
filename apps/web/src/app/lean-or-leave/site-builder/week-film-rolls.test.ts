@@ -329,8 +329,9 @@ describe("Individual film rolls from tray crates", () => {
     expect(lot.area).toBe(0);
     expect(events.some((e) => e.label === "Impregnate")).toBe(false);
   });
-  it("isolates an adverse result from the next film pair", () => {
-    const { study, order, run } = setup();
+  function firstFilmHeld() {
+    const fixture = setup();
+    const { study, order } = fixture;
     order.process = {
       stage: "film",
       modelId: "hold",
@@ -368,6 +369,57 @@ describe("Individual film rolls from tray crates", () => {
         },
       },
     ];
+    return fixture;
+  }
+  it.each([
+    {
+      hold: "before call-off",
+      lead: 150,
+      requested: undefined,
+      start: 4350,
+      arrived: 4875,
+    },
+    {
+      hold: "while awaiting fibre",
+      lead: 3000,
+      requested: 1500,
+      start: 4500,
+      arrived: 5025,
+    },
+  ])(
+    "keeps the creeler free for the next pair after a hold $hold",
+    ({ lead, requested, start, arrived }) => {
+      const { study, order, route, run } = firstFilmHeld();
+      order.filmCampaign = {
+        mode: "alternate",
+        setSize: 2,
+        minLeadMinutes: 45,
+        crossBatch: false,
+        rollChangeMinutes: 3,
+      };
+      order.bookings = ["T1", "T2"].map((step) => ({
+        assetId: route.tape.id,
+        batch: 1,
+        step,
+        at: 4500,
+      }));
+      const fibre = study.site.materials!.find((m) => m.id === "c")!;
+      fibre.spoolLengthM = 1000;
+      if (requested !== undefined) fibre.deliveryLeadDays = 0;
+      Object.assign(study.site.support!.creel, { slots: 1, delay: 420, lead });
+      const { lots, support } = run();
+      const [held, next] = lots[0].tapeSupply!;
+      expect(held.hold?.at).toBe(1990);
+      expect(held.requested).toBe(requested);
+      expect(held.fibreAt).toBeUndefined();
+      expect(support!.creelJobs).toMatchObject([
+        { slots: [next.id], start, queueMinutes: 0, arrived },
+      ]);
+      expect(next.working).toBe(arrived);
+    },
+  );
+  it("isolates an adverse result from the next film pair", () => {
+    const { run } = firstFilmHeld();
     const {
       lots: [lot],
     } = run();
@@ -381,6 +433,14 @@ describe("Individual film rolls from tray crates", () => {
     expect(first.available).toBeLessThan(1990);
     expect(first.release).toBeUndefined();
     expect(partner.release).toBeDefined();
+    expect(lot.tapeSupply![0]).toMatchObject({
+      hold: { side: "upper", id: first.id, at: 1990 },
+      bottom: {
+        id: partner.id,
+        at: Math.max(partner.release!, partner.available!),
+      },
+    });
+    expect(lot.tapeSupply![0].working).toBeUndefined();
     expect([first.consumed, partner.consumed]).toEqual([undefined, undefined]);
     const tape = lot.items.filter((i) => i.kind === "tape");
     expect(tape.map((i) => i.id)).toEqual(["A01-1-T2.1", "A01-1-T2.2"]);

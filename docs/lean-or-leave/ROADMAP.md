@@ -4,7 +4,7 @@
 
 ## Prioritäten für Factory Twin
 
-**2. Januar 2027 · [V22.22 im Entwicklungszweig](MEILENSTEINE.md#v2222--warum-wartet-der-mischer).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
+**2. Januar 2027 · [V22.23 im Entwicklungszweig](MEILENSTEINE.md#v2223--filmversorgung-und-ausschuss).** [V21.9](https://github.com/paulzwecker/portfolio-app/pull/199) ist gemergt. Das [Arbeitskonzept für V22](V22-PROZESSMODELLE.md) beschreibt den gemeinsamen Modellaufbau in Editor und Chat. Werksbeispiele dienen zur Gegenprobe. Die Abfolge wird je Verwendung modelliert.
 
 Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem leeren privaten Werk und erweitern dieselbe Produktfamilie über alle Meilensteine. Das Beispielwerk bleibt als Vergleich erhalten. Wir nutzen Bausteine überall dort erneut, wo die fachlichen Regeln gleich sind. Die Wiederverwendung testen wir zuerst innerhalb des Werks, etwa an einem zweiten Mischer mit eigener Kapazität und gleichem Grundrezept.
 
@@ -79,7 +79,9 @@ Eine Fachkraft baut ein eigenes Harz- und Prepregwerk auf. Wir beginnen in einem
 
 **V22.22 · [Warum wartet der Mischer?](V22-PROZESSMODELLE.md#v2222--warum-wartet-der-mischer)** Dieselbe Charge wartet jeweils 260 Minuten auf Material. Bei gleichem Ergebnis lassen sich Einkauf, Entladung und Labor als unterschiedliche Ursachen erkennen. Nach der einzelnen Korrektur dauert die Wartezeit wieder 140 Minuten. Die vorhandenen Bausteine reichen für diesen Vergleich aus.
 
-**Nächste Gegenprobe an der Tapeline.** Bei identischer Bandlänge jeweils Oberfilm, Unterfilm oder Faserbereitstellung verzögern. Verfolgen, welche Freigabe den tatsächlichen Start bestimmt, ob sich Wartezeiten überschneiden und wie viel davon der vorhandene Vorsprung abfängt. Schichtprotokolle sind für eine Bewertung im realen Werk weiterhin nötig.
+**V22.23 · [Filmversorgung und Ausschuss](V22-PROZESSMODELLE.md#v2223--filmversorgung-und-ausschuss)** T2 kann 45 Minuten Verzögerung am Creeler abfangen. Bei 46 Minuten verschiebt sich der Start um eine Minute. Zwei überlappende Engpässe von 85 und 115 Minuten verzögern den Start um 115 Minuten. Ein kompletter Satz muss auch für die beiden Ausschussenden reichen.
+
+**Nächste Gegenprobe.** Für dieselbe Gutmenge einen durchgängigen Lauf mit einer kurzen Unterbrechung und einem vollständigen Wiederanfahren vergleichen. Mit Schichtprotokollen klären, nach welchen Stopps erneut Anfahrverluste entstehen. Aktuell gilt die Rezeptmenge je Lauf. Ein Stillstand allein löst keinen weiteren Ausschuss aus.
 
 **Weitere Gegenproben.** Ein bereits eingelagertes, noch nicht freigegebenes Gebinde belegt genau einen Platz. Fehlende Lagerqualifikation verzögert eine Bereitstellung trotz freier Produktionskräfte. Die Fachkraft erkennt am betroffenen Schritt, auf welche Ressource oder Entscheidung er wartet. Die konkrete Abfolge des Beispielwerks ist kein Standard für neue Modelle.
 

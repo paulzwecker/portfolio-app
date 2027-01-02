@@ -1,3 +1,4 @@
+import { fittingRolls, resizeProduction, scrapMetres } from "./web-scrap";
 import { validTapeProduction } from "./tape-progress";
 import { rollRate } from "./film-rolls";
 import { mass, type BatchRoute } from "./batch-routes";
@@ -60,12 +61,13 @@ function within(value: number, ref: WebReference) {
 function filmRun(stage: BatchRoute, lengthM: number, individual: boolean) {
   const web = stage.filmRecipe.web;
   if (!web || !within(lengthM, web)) return;
-  const filmRecipe = timedRecipe(
-    projectBom(stage.filmRecipe, { ...web, lengthM, rolls: 1 }),
-  );
+  const next = { ...web, lengthM, rolls: 1 };
+  const filmRecipe = scrapMetres(stage.filmRecipe)
+    ? resizeProduction(stage.filmRecipe, next)
+    : timedRecipe(projectBom(stage.filmRecipe, next));
   // Fixed-time references can describe a whole group. Only the winding
   // phase scales with metres. Each individual roll still needs its setup.
-  if (individual && !filmRecipe.speedMPerMinute) {
+  if (individual && !filmRecipe.speedMPerMinute && !scrapMetres(filmRecipe)) {
     const scale = lengthM / (web.lengthM * web.rolls);
     filmRecipe.phases = filmRecipe.phases.map((p) =>
       isProductionPhase(p) ? { ...p, minutes: p.minutes * scale } : p,
@@ -126,22 +128,30 @@ export function routeForOrder(
   )
     return;
   if (campaign && !validTapeProduction(route.tapeRecipe)) return;
-  const single = projectBom(route.tapeRecipe, {
-    ...web,
-    lengthM: tapeM,
-    rolls: 1,
-  });
-  const required = Math.max(
-    ...[route.upperMaterial, route.lowerMaterial].map(
-      (m) =>
-        single.inputs.find((i) => i.materialId === m.id)?.amount ?? Infinity,
-    ),
-  );
-  const rolls = Math.floor(filmM / required + 1e-9);
+  const films = [route.upperMaterial.id, route.lowerMaterial.id];
+  let rolls: number;
+  if (scrapMetres(route.tapeRecipe)) {
+    rolls = fittingRolls(route.tapeRecipe, films, filmM, tapeM);
+  } else {
+    const single = projectBom(route.tapeRecipe, {
+      ...web,
+      lengthM: tapeM,
+      rolls: 1,
+    });
+    const required = Math.max(
+      ...films.map(
+        (id) =>
+          single.inputs.find((i) => i.materialId === id)?.amount ?? Infinity,
+      ),
+    );
+    rolls = Math.floor(filmM / required + 1e-9);
+  }
   if (rolls < 1 || rolls > 160 || !Number.isInteger(rolls)) return;
-  const tapeRecipe = timedRecipe(
-    projectBom(route.tapeRecipe, { ...web, lengthM: tapeM, rolls }),
-  );
+  const targetWeb = { ...web, lengthM: tapeM, rolls };
+  const tapeRecipe = scrapMetres(route.tapeRecipe)
+    ? resizeProduction(route.tapeRecipe, targetWeb)
+    : timedRecipe(projectBom(route.tapeRecipe, targetWeb));
+  if (tapeM <= scrapMetres(route.slitRecipe)) return;
   const slitRecipe = timedRecipe({
     ...route.slitRecipe,
     inputs: route.slitRecipe.inputs.map((i) =>
@@ -164,10 +174,20 @@ export function filmDemand(route: WeekRoute) {
     metres(route.lowerMaterial),
   );
   const rolls = web?.rolls ?? Math.floor(pairLength / length + 1e-9);
-  const pairs = Math.floor(
-    route.upper.kg / (route.upper.demand + route.lower.demand) + 1e-9,
-  );
-  return { pairs, rolls, length };
+  // Do not propose or run an undersized reference. An explicit order
+  // may still resize its film and tape within their recipe limits.
+  const film = route.upper.filmRecipe.web;
+  const tooShort =
+    film &&
+    scrapMetres(route.tapeRecipe) > 0 &&
+    Math.max(metres(route.upperMaterial), metres(route.lowerMaterial)) >
+      film.lengthM * film.rolls + 1e-8;
+  const pairs = tooShort
+    ? 0
+    : Math.floor(
+        route.upper.kg / (route.upper.demand + route.lower.demand) + 1e-9,
+      );
+  return { pairs, rolls, length: length - scrapMetres(route.slitRecipe) };
 }
 
 export function nominalQuantity(route: ProductionRoute): number {

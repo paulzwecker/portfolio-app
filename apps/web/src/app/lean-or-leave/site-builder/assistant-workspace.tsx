@@ -1,3 +1,4 @@
+import { tapeQuestion } from "./tape-supply";
 import {
   resolveRequest,
   ambiguousChange,
@@ -131,6 +132,15 @@ export function AssistantWorkspace({
   // Plan can show a filtered delivery and a full-week result side by side.
   // Never pick one on the user's behalf. Layout cleanup drops inactive views.
   const waits = useRef(new Map<symbol, string>());
+  const tapes = useRef(new Map<symbol, string>());
+  const registerTape = useCallback((answer: string) => {
+    const key = Symbol();
+    const current = tapes.current;
+    current.set(key, answer);
+    return () => {
+      current.delete(key);
+    };
+  }, []);
   const registerWait = useCallback((answer: string) => {
     const key = Symbol();
     const current = waits.current;
@@ -315,7 +325,7 @@ export function AssistantWorkspace({
     );
   }
   function targetsFor(text: string, image?: string, floorPlan?: boolean) {
-    if (!image && materialWaitQuestion(text)) return [];
+    if (!image && (materialWaitQuestion(text) || tapeQuestion(text))) return [];
     if (floorPlan) return layoutTargets(targets);
     if (image || fieldTarget || review || !text.trim()) return targets;
     if (queryEnabled && directLookup(text)) return [];
@@ -460,6 +470,22 @@ export function AssistantWorkspace({
     if (control.action) {
       warn("Accept or decline the selected editor action first.");
       return false;
+    }
+    if (!image && tapeQuestion(text)) {
+      if (!localEnabled) {
+        warn(
+          "Finish the current review or detach the selected field before asking about tape supply.",
+        );
+        return false;
+      }
+      const answers = [...new Set(tapes.current.values())];
+      return explainLocally(
+        text,
+        answers.length > 1
+          ? "Several results are open. Choose Explain supply for the tape operation you want to inspect."
+          : (answers[0] ??
+              "Open Tape supply in Results or Replay to check both films and the fibre delivery."),
+      );
     }
     if (!image && materialWaitQuestion(text)) {
       if (!localEnabled) {
@@ -892,6 +918,7 @@ export function AssistantWorkspace({
                 value={{
                   register,
                   registerWait,
+                  registerTape,
                   explainWait: localEnabled ? explainLocally : undefined,
                   explain: () => {
                     if (explain()) {

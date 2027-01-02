@@ -26,6 +26,8 @@ export type SupportSettings = {
     operators: number;
     minutes: number;
     lead: number;
+    delay?: number;
+    delayedStation?: number;
   };
   supply: { vehicles: number; travel: number; returnMinutes: number };
   rework: {
@@ -64,7 +66,15 @@ export function defaultSupport(): SupportSettings {
       unload: 10,
       lead: 900,
     },
-    creel: { enabled: true, slots: 2, operators: 2, minutes: 45, lead: 150 },
+    creel: {
+      enabled: true,
+      slots: 2,
+      operators: 2,
+      minutes: 45,
+      lead: 150,
+      delay: 0,
+      delayedStation: 0,
+    },
     supply: { vehicles: 2, travel: 60, returnMinutes: 15 },
     rework: {
       enabled: true,
@@ -81,7 +91,13 @@ export function defaultSupport(): SupportSettings {
 }
 
 export function supportSettings(site: Site): SupportSettings {
-  const values = site.support ?? defaultSupport();
+  let values = site.support ?? defaultSupport();
+  const { creel } = values;
+  if (creel.delay === undefined || creel.delayedStation === undefined)
+    values = {
+      ...values,
+      creel: { delay: 0, delayedStation: 0, ...creel },
+    };
   return site.recipeVersion === 6 ? values : { ...values, enabled: false };
 }
 
@@ -129,6 +145,8 @@ export function validSupport(s: SupportSettings): boolean {
       r.outbound,
     ].every(delay) &&
     integer(c.minutes, 1, 10080) &&
+    (c.delay === undefined || delay(c.delay)) &&
+    (c.delayedStation === undefined || integer(c.delayedStation, 0, c.slots)) &&
     integer(r.processing, 1, 480) &&
     integer(r.daily, 0, 24) &&
     integer(r.frozen, 0, 100) &&

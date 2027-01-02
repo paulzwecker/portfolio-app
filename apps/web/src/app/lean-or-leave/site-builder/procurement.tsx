@@ -1,3 +1,4 @@
+import { TapeSupplyView } from "./tape-supply-view";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Visits } from "./inventory-trace";
@@ -186,6 +187,7 @@ export function ProcurementResults({
   return (
     <>
       <MaterialWaitView site={site} run={run} editModel={editModel} />
+      <TapeSupplyView run={run} />
       <MaterialReallocation site={site} run={run} />
       <PurchaseTimeline site={site} run={run} />
     </>
@@ -559,6 +561,7 @@ export function Procurement({
           expanded
         />
       )}
+      {result && !scope && <TapeSupplyView run={result} expanded />}
       {result && simulated && (
         <MaterialReallocation
           key={scope}

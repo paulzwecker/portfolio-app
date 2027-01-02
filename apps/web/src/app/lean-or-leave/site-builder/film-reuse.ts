@@ -1,5 +1,7 @@
 import { travelTime } from "./week-travel";
 import { retrievalEstimate } from "./week-flow";
+import { grossWebMetres } from "./web-scrap";
+import { tapeExposure } from "./tape-progress";
 import type { WeekCalendar } from "./week-calendar";
 import type {
   FilmRun,
@@ -77,7 +79,9 @@ export class FilmStock {
     const policy = order.filmReuse;
     if (!policy || !order.filmCampaign || !this.cold.size) return choices;
     const { mode, changeMinutes } = policy;
-    const { rolls } = r.tapeRecipe.web!;
+    const { rolls, lengthM } = r.tapeRecipe.web!;
+    const gross = grossWebMetres(r.tapeRecipe);
+    const startup = r.tapeRecipe.startupScrapM ?? 0;
     const allow = order.filmCampaign.crossBatch;
     const candidates = [...this.cold]
       .filter(
@@ -99,6 +103,11 @@ export class FilmStock {
       Math.max(calendar.now, target ?? 0),
       r.tapeRecipe,
     );
+    const throughSlitting = tapeExposure(
+      r.tapeRecipe,
+      travelTime(calendar.options, r.tape, r.slitter, r.rollMove) +
+        cycle(r.slitRecipe),
+    );
     const options: Record<Side, FilmChoice[]> = { upper: [], lower: [] };
     for (const stock of candidates) {
       const { part, route, source, filmId, row } = stock;
@@ -114,10 +123,17 @@ export class FilmStock {
       const required = r.tapeRecipe.inputs.find(
         (i) => i.materialId === material.id,
       )!.amount;
-      const count = Math.min(
-        rolls,
-        Math.floor(((metres + 1e-8) * rolls) / required),
-      );
+      // The first input must also feed startup. A full replacement has to
+      // cover the tail too. A partial replacement may switch to fresh film
+      // only between good rolls, never solely to discard the trailing web.
+      const full = metres + 1e-8 >= required;
+      const available = ((metres + 1e-8) * gross) / required;
+      const count = full
+        ? rolls
+        : Math.max(
+            0,
+            Math.min(rolls - 1, Math.floor((available - startup) / lengthM)),
+          );
       if (trial && count !== rolls) continue;
       const { arrival, exposure } = retrievalEstimate(
         calendar,
@@ -128,7 +144,6 @@ export class FilmStock {
         r.filmMove,
         row.frozen!,
       );
-      const full = count === rolls;
       const saving = full ? cycle(r[side].filmRecipe) : 0;
       // Compare at the receiver. A future booking can absorb some or
       // all of the thaw lead. Charging that lead again would systematically
@@ -158,10 +173,8 @@ export class FilmStock {
       // without a queue it must reach the slitter and complete its recipe.
       const need =
         exposure +
-        travelTime(calendar.options, r.tape, r.slitter, r.rollMove) +
-        cycle(r.slitRecipe) +
         (full ? changeMinutes : 0) +
-        Math.ceil((cycle(r.tapeRecipe) * count) / rolls) +
+        throughSlitting(count) +
         (count - 1) * order.filmCampaign.rollChangeMinutes;
       const option = { stock, use, arrival, slack: budget(stock) - need };
       // With no cold buffer a known late cut also consumes outtime.

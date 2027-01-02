@@ -216,6 +216,13 @@ function CoatingTrace({
     ["Coating end", stamp(run.coatedAt)],
     ["Run complete", stamp(run.finished)],
     ["Resin used", qty(run.usedKg) + " of " + qty(run.demandKg) + " kg"],
+    ...(run.webDraw
+      ? [
+          ["Startup scrap", qty(run.webDraw.startupM) + " m"],
+          ["Good web", qty(run.webDraw.goodM) + " m"],
+          ["Changeover scrap", qty(run.webDraw.changeoverM) + " m"],
+        ]
+      : []),
     ["Setup", started ? duration(run.setupMinutes) : "–"],
     ["Coating", started ? duration(run.coatingMinutes) : "–"],
     [

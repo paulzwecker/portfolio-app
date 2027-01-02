@@ -7,10 +7,19 @@ export type TapeWinding = {
   returns?: (FilmUse | undefined)[];
   changeMinutes: number;
   wound: (index: number, at: number) => void;
+  tailComplete?: (at: number) => void;
 };
 
 export type TapeStep =
-  | { kind: "wind"; roll: number; duration: number }
+  | {
+      kind: "wind";
+      roll: number;
+      duration: number;
+      metres: number;
+      through: number;
+      gross: number;
+      scrap?: "startup" | "changeover";
+    }
   | { kind: "change"; remnant?: boolean };
 
 type Phase = {
@@ -41,16 +50,9 @@ export function tapePhaseEnd(
   return before ? Math.round(nominal) : duration - Math.round(total - nominal);
 }
 
-// Same rounding in the plan as in the staffed execution calendar. Return
-// only additional minutes beyond the rounded recipe cycle.
-export function nominalTapeExtra(
-  recipe: Recipe,
-  duration: number,
-  rollChangeMinutes: number,
-) {
-  const count = recipe.web?.rolls ?? 1;
+function productionWindow(recipe: Recipe, duration: number) {
   const index = coatingIndex(recipe.phases);
-  if (count < 2 || index < 0) return 0;
+  if (index < 0) return;
   const cycle = Math.max(1, Math.ceil(duration));
   const total = recipe.phases.reduce((v, p) => v + p.minutes, 0);
   const before = recipe.phases
@@ -63,8 +65,78 @@ export function nominalTapeExtra(
     before + recipe.phases[index].minutes,
     false,
   );
-  const productive = Math.max(1, end - start);
-  return (count - 1) * rollChangeMinutes + Math.max(0, count - productive);
+  return { start, productive: Math.max(1, end - start) };
+}
+
+const segments = (rolls: number, startup = 0, tail = 0) =>
+  rolls + Number(!!startup) + Number(!!tail);
+
+// Plan and execution reserve the same minimum time per visible edge.
+export function nominalTapeExtra(
+  recipe: Recipe,
+  duration: number,
+  rollChangeMinutes = 0,
+) {
+  const count = recipe.web?.rolls ?? 1;
+  const n = segments(count, recipe.startupScrapM, recipe.changeoverScrapM);
+  const window = n > 1 && productionWindow(recipe, duration);
+  return window
+    ? (count - 1) * rollChangeMinutes + Math.max(0, n - window.productive)
+    : 0;
+}
+
+// Cumulative rounding preserves the total duration while allowing a pause
+// between any two stages, even if an end is shorter than one nominal minute.
+function winding(
+  rolls: number,
+  lengthM: number,
+  startup: number,
+  tail: number,
+  minutes: number,
+) {
+  const gross = startup + lengthM * rolls + tail;
+  let left = segments(rolls, startup, tail);
+  const duration = Math.max(left, minutes);
+  let previous = 0;
+  function cut(through: number) {
+    left--;
+    previous = Math.min(
+      duration - left,
+      Math.max(previous + 1, Math.round((duration * through) / gross)),
+    );
+    return previous;
+  }
+  const first = startup ? cut(startup) : 0;
+  const rollsAt = Array.from({ length: rolls }, (_, i) =>
+    cut(startup + (i + 1) * lengthM),
+  );
+  return { first, rollsAt, duration, gross };
+}
+
+// A complete replacement feeds both ends. Slitting can start as soon as the
+// last good roll leaves, in parallel with the final metres to discard.
+// Input mounting and roll changes are priced separately by the stock pool.
+export function tapeExposure(recipe: Recipe, slitting: number) {
+  const { rolls, lengthM } = recipe.web!;
+  const cycle = Math.ceil(recipe.phases.reduce((v, p) => v + p.minutes, 0));
+  const startup = recipe.startupScrapM ?? 0;
+  const tail = recipe.changeoverScrapM ?? 0;
+  const window = (startup || tail) && productionWindow(recipe, cycle);
+  if (!window)
+    return (count: number) => Math.ceil((cycle * count) / rolls) + slitting;
+  const { rollsAt, duration } = winding(
+    rolls,
+    lengthM,
+    startup,
+    tail,
+    window.productive,
+  );
+  return (count: number) =>
+    window.start +
+    Math.max(
+      count === rolls ? duration : 0,
+      (rollsAt[count - 1] ?? 0) + slitting,
+    );
 }
 
 // Only the production segment winds tape. Leave setup and cleaning in place.
@@ -77,8 +149,45 @@ export function tapeProgram(
   uninterrupted: boolean,
 ) {
   const steps: (Phase & { tape: TapeStep })[] = [];
-  const duration = Math.max(run.rolls, phase.left);
+  const startup = run.startupTargetM ?? 0;
+  const tail = run.changeoverTargetM ?? 0;
+  const { first, rollsAt, duration, gross } = winding(
+    run.rolls,
+    run.lengthM,
+    startup,
+    tail,
+    phase.left,
+  );
   let previous = 0;
+  function draw(
+    roll: number,
+    metres: number,
+    through: number,
+    end: number,
+    scrap?: "startup" | "changeover",
+  ) {
+    const left = end - previous;
+    steps.push({
+      ...phase,
+      phase:
+        scrap === "startup"
+          ? "Startup scrap"
+          : scrap === "changeover"
+            ? "Changeover scrap"
+            : phase.phase + " · Roll " + roll,
+      left,
+      tape: {
+        kind: "wind",
+        roll,
+        duration: left,
+        metres,
+        through,
+        gross,
+        scrap,
+      },
+    });
+    previous = end;
+  }
   for (let roll = 1; roll <= run.rolls; roll++) {
     if (roll > 1 && changeMinutes) {
       steps.push({
@@ -105,18 +214,10 @@ export function tapeProgram(
         tape: { kind: "change", remnant: true },
       });
     }
-    // Cumulative rounding avoids adding a minute at every cut. A physical
-    // handoff needs at least one production minute at this clock resolution.
-    const end = Math.round((duration * roll) / run.rolls);
-    const left = end - previous;
-    steps.push({
-      ...phase,
-      phase: phase.phase + " · Roll " + roll,
-      left,
-      tape: { kind: "wind", roll, duration: left },
-    });
-    previous = end;
+    if (roll === 1 && startup) draw(roll, startup, startup, first, "startup");
+    draw(roll, run.lengthM, startup + run.lengthM * roll, rollsAt[roll - 1]);
   }
+  if (tail) draw(run.rolls, tail, gross, duration, "changeover");
   return steps;
 }
 
@@ -141,10 +242,13 @@ export function advanceTape(
     if (elapsed === left) run.changes++;
     return;
   }
-  const { roll, duration } = step;
+  const { roll, duration, scrap, metres: stageM, through, gross } = step;
   // Instant changes have no separate work segment.
   run.changes = roll - 1;
-  const fraction = (roll - (left - elapsed) / duration) / run.rolls;
+  const pendingM = stageM * ((left - elapsed) / duration);
+  if (scrap === "startup") run.startupScrapM = stageM - pendingM;
+  if (scrap === "changeover") run.changeoverScrapM = stageM - pendingM;
+  const fraction = (through - pendingM) / gross;
   run.upperUsedM = run.upperM * fraction;
   run.lowerUsedM = run.lowerM * fraction;
   for (const [i, use] of (returns ?? []).entries())
@@ -156,22 +260,27 @@ export function advanceTape(
   // Unrelated timers may split an interval. Keep a single continuous draw
   // on the same roll, but preserve every genuine pause in the time trace.
   const prev = run.draws.at(-1);
-  const same = prev?.roll === roll && prev.end === start;
+  const same =
+    prev?.roll === roll &&
+    prev.end === start &&
+    (prev.startupScrapM !== undefined) === (scrap === "startup") &&
+    (prev.changeoverScrapM !== undefined) === (scrap === "changeover");
   const from = same ? prev.start : start;
-  const span = (end - from) / duration;
+  const metres = stageM * ((end - from) / duration);
+  const span = metres / gross;
   const draw = {
     start: from,
     end,
     roll,
-    metres: run.lengthM * span,
-    upperM: (run.upperM * span) / run.rolls,
-    lowerM: (run.lowerM * span) / run.rolls,
-    fibreM: (run.fibreM * span) / run.rolls,
-    ...(run.fibreKg === undefined
-      ? {}
-      : { fibreKg: (run.fibreKg * span) / run.rolls }),
+    metres: scrap ? 0 : metres,
+    ...(scrap === "startup" && { startupScrapM: metres }),
+    ...(scrap === "changeover" && { changeoverScrapM: metres }),
+    upperM: run.upperM * span,
+    lowerM: run.lowerM * span,
+    fibreM: run.fibreM * span,
+    ...(run.fibreKg === undefined ? {} : { fibreKg: run.fibreKg * span }),
   };
   if (same) run.draws[run.draws.length - 1] = draw;
   else run.draws.push(draw);
-  if (elapsed === left) return roll;
+  if (!scrap && elapsed === left) return roll;
 }

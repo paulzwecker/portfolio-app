@@ -1,6 +1,7 @@
 import type { Material, Recipe } from "./model";
 import { fillingPlan, isFillingPhase } from "./resin-filling";
 import { qty } from "./packaging";
+import { scrapKg } from "./web-scrap";
 
 export function phaseTime(recipe: Recipe, p: Recipe["phases"][number]) {
   return recipe.filling && isFillingPhase(p)
@@ -13,7 +14,8 @@ export function phaseTime(recipe: Recipe, p: Recipe["phases"][number]) {
 export function fillingAction(recipe: Recipe, material?: Material) {
   const f = recipe.filling;
   if (!f) return;
-  const kg = recipe.inputs.reduce((sum, i) => sum + i.amount, 0);
+  const kg =
+    recipe.inputs.reduce((sum, i) => sum + i.amount, 0) - scrapKg(recipe);
   const plan = material && fillingPlan(recipe, material, kg);
   return [
     "Filling · " + (f.container ?? "Material default"),

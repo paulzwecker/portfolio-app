@@ -1,3 +1,4 @@
+import { scrapKg } from "./web-scrap";
 import { fillingMaterial, fillingPlan } from "./resin-filling";
 import { createAsset, emptySite } from "./example";
 import { mixingIssue } from "./mixing-program";
@@ -45,7 +46,8 @@ export function trialRecipes(site: Site, ports: StagedCharges) {
             fillingPlan(
               recipe,
               output,
-              recipe.inputs.reduce((sum, i) => sum + i.amount, 0),
+              recipe.inputs.reduce((sum, i) => sum + i.amount, 0) -
+                scrapKg(recipe),
             );
           if (recipe.filling && !fill) return [];
           return [

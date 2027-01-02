@@ -110,6 +110,28 @@ fieldset.sbu-fields {
   color: var(--ink);
   font-size: 16px;
 }
+.sbu-creeler select {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.sbu-creeler dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 12px;
+}
+.sbu-creeler dt {
+  color: var(--muted);
+}
+.sbu-creeler dd {
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
 .sbu-totals {
   background: var(--soft);
   padding: 12px;

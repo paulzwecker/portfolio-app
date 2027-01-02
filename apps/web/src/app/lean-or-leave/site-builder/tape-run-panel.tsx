@@ -105,6 +105,23 @@ export function TapeRunTrace({
           <dt>Run complete</dt>
           <dd>{stamp(tape.finished)}</dd>
         </div>
+        {!!tape.startupTargetM && (
+          <div>
+            <dt>Startup scrap</dt>
+            <dd>
+              {qty(tape.startupScrapM ?? 0)} of {qty(tape.startupTargetM)} m
+            </dd>
+          </div>
+        )}
+        {!!tape.changeoverTargetM && (
+          <div>
+            <dt>Changeover scrap</dt>
+            <dd>
+              {qty(tape.changeoverScrapM ?? 0)} of {qty(tape.changeoverTargetM)}{" "}
+              m
+            </dd>
+          </div>
+        )}
         {(usesRemnants || tape.remnantMinutes !== undefined) && (
           <div>
             <dt>Remnant change time</dt>
@@ -245,7 +262,12 @@ export function TapeRunTrace({
                 >
                   <span>
                     <b>
-                      Roll {draw.roll} · {qty(draw.metres)} m
+                      {draw.startupScrapM !== undefined
+                        ? "Startup scrap · " + qty(draw.startupScrapM)
+                        : draw.changeoverScrapM !== undefined
+                          ? "Changeover scrap · " + qty(draw.changeoverScrapM)
+                          : "Roll " + draw.roll + " · " + qty(draw.metres)}{" "}
+                      m
                     </b>
                     <small>
                       {clock(draw.start)} – {clock(draw.end)}

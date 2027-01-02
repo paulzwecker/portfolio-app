@@ -1,4 +1,5 @@
-import type { SupportSummary } from "./support-runtime";
+import { useState } from "react";
+import type { CreelJob, SupportSummary } from "./support-runtime";
 import "./support.css";
 
 function at(t: number) {
@@ -11,6 +12,62 @@ function at(t: number) {
   return (day < 0 ? -day + " days earlier" : "Day " + (day + 1)) + " · " + time;
 }
 const count = (n: number) => n.toLocaleString("en-GB");
+
+function Creeler({ jobs }: { jobs: CreelJob[] }) {
+  const [picked, pick] = useState(0);
+  const index = Math.min(picked, jobs.length - 1);
+  const job = jobs[index];
+  const stamp = (time?: number) => (time === undefined ? "Pending" : at(time));
+  return (
+    <section className="sbu-creeler" aria-label="External creeling">
+      <h4>External creeling</h4>
+      <select
+        aria-label="Creel order"
+        value={index}
+        onChange={(e) => pick(Number(e.target.value))}
+      >
+        {jobs.map((j, i) => (
+          <option value={i} key={i}>
+            {i + 1} · {j.slots[0] ?? j.lotId} → {j.tapeId} ·{" "}
+            {j.arrived === undefined ? "Pending" : at(j.arrived)}
+          </option>
+        ))}
+      </select>
+      <p>
+        Station {job.station} · Operator {job.operator} · {count(job.loads)}{" "}
+        {job.loads === 1 ? "load" : "loads"} ·{" "}
+        {job.slots.join(", ") || job.lotId}
+      </p>
+      <dl>
+        <div>
+          <dt>Requested</dt>
+          <dd>{stamp(job.requested)}</dd>
+        </div>
+        <div>
+          <dt>Loading started · {count(job.queueMinutes)} min queued</dt>
+          <dd>{stamp(job.start)}</dd>
+        </div>
+        <div>
+          <dt>Operator released</dt>
+          <dd>{stamp(job.loaded)}</dd>
+        </div>
+        <div>
+          <dt>Ready · {count(job.delayMinutes)} min delay</dt>
+          <dd>{stamp(job.ready)}</dd>
+        </div>
+        <div>
+          <dt>Dispatched</dt>
+          <dd>{stamp(job.departed)}</dd>
+        </div>
+        <div>
+          <dt>At tape line</dt>
+          <dd>{stamp(job.arrived)}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 export function SupportResults({ summary: s }: { summary?: SupportSummary }) {
   if (!s?.enabled) return null;
   return (
@@ -28,8 +85,8 @@ export function SupportResults({ summary: s }: { summary?: SupportSummary }) {
           <strong>{count(s.ovenWait)} min</strong>material delay at mixer
         </div>
         <div>
-          <strong>{count(s.creelLoads)} creel loads</strong>
-          {count(s.creelWait)} min delay at creel
+          <strong>{count(s.creelLoads)} creel loads requested</strong>
+          {count(s.creelWait)} min from request to supply across tape runs
         </div>
         <div>
           <strong>
@@ -46,6 +103,7 @@ export function SupportResults({ summary: s }: { summary?: SupportSummary }) {
           qualifications outside booked rewinding shifts
         </div>
       </div>
+      {!!s.creelJobs?.length && <Creeler jobs={s.creelJobs} />}
       {s.reworkMissing > 0 && (
         <p>
           Qualified staff were missing on {count(s.reworkMissing)} rewinding
